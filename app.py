@@ -1,4 +1,5 @@
 """FreeStorage: see what fills your drive. Run: python app.py"""
+import ctypes
 import functools
 import gzip
 import json
@@ -279,12 +280,59 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "Not found"})
 
 
+def app_window():
+    """The handle of our Edge window, or None."""
+    user32, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def look(hwnd, _):
+        title, kind = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(64)
+        user32.GetWindowTextW(ctypes.c_void_p(hwnd), title, 64)
+        user32.GetClassNameW(ctypes.c_void_p(hwnd), kind, 64)
+        if title.value == "FreeStorage" and kind.value.startswith("Chrome_WidgetWin") and user32.IsWindowVisible(ctypes.c_void_p(hwnd)):
+            found.append(hwnd)
+        return True
+
+    user32.EnumWindows(look, None)
+    return ctypes.c_void_p(found[0]) if found else None
+
+
 def open_window(url):
-    edge = shutil.which("msedge") or next((p for p in (rf"{os.environ.get(v, '')}\Microsoft\Edge\Application\msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")) if os.path.isfile(p)), None)
-    if edge:
-        subprocess.Popen([edge, f"--app={url}", "--window-size=1180,860"])
+    """Show the app maximized, reusing its window if there is one. Returns False if it had to open in a normal browser tab."""
+    window = app_window()
+    if not window:
+        edge = shutil.which("msedge") or next((p for p in (rf"{os.environ.get(v, '')}\Microsoft\Edge\Application\msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")) if os.path.isfile(p)), None)
+        if not edge:
+            webbrowser.open(url)
+            return False
+        subprocess.Popen([edge, f"--app={url}", "--start-maximized"])
+        for _ in range(150):  # up to 30 seconds
+            time.sleep(0.2)
+            if window := app_window():
+                break
+        else:
+            return False
+    ctypes.windll.user32.ShowWindow(window, 3)  # maximize: Edge ignores --start-maximized when it is already running
+    ctypes.windll.user32.SetForegroundWindow(window)
+    return True
+
+
+def message(text):
+    ctypes.windll.user32.MessageBoxW(None, text, "FreeStorage", 0x40000)  # stays on top
+
+
+def quit_with_window(server, url):
+    """There is no terminal to close, so closing the window ends the app, once any scan or clean-up is done."""
+    if open_window(url):
+        missing = 0
+        while missing < 3 or state["stage"]:  # a page that reloads can lose its title for a moment
+            missing = 0 if app_window() else missing + 1
+            time.sleep(0.5)
     else:
-        webbrowser.open(url)
+        message("FreeStorage is open in your browser.\n\nChoose OK when you are done, to quit it.")
+        while state["stage"]:
+            time.sleep(0.5)
+    server.shutdown()
 
 
 class Server(ThreadingHTTPServer):
@@ -292,6 +340,8 @@ class Server(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
+    if not sys.stderr:  # started without a terminal, so show crashes in a message instead
+        sys.excepthook = lambda kind, error, trace: message(f"FreeStorage couldn't start.\n\n{kind.__name__}: {error}")
     port = int(os.environ.get("PORT", PORT))
     url = f"http://127.0.0.1:{port}/"
     show = "--no-window" not in sys.argv
@@ -312,9 +362,9 @@ if __name__ == "__main__":
             break
         except (OSError, EOFError, ValueError):
             print("A saved scan couldn't be read, so it was skipped.")
-    print(f"FreeStorage is running at {url}\nClose this window to quit.")
+    print(f"FreeStorage is running at {url}")
     if show:
-        open_window(url)
+        threading.Thread(target=quit_with_window, args=(server, url), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

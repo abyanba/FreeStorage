@@ -24,11 +24,13 @@ FreeStorage shows what fills your Windows drive, explains what matters and what 
 
 **To start**
 
-1. Double-click `FreeStorage.bat`. A window opens; keep the black console window open while you use the app.
+1. Double-click `FreeStorage.pyw`. The app opens in its own maximized window, with no terminal.
 2. Choose **Scan this laptop**. If Windows asks to allow WizTree, choose Yes, because it needs permission to read the whole drive.
 3. Wait one to two minutes. The scan only reads; it changes nothing.
 
-Scans are saved, so next time the app opens with your last results. To quit, close the console window. If a clean-up is running, let it finish first.
+Scans are saved, so next time the app opens with your last results. To quit, close the window. If a scan or clean-up is running, it finishes in the background first.
+
+The window uses Microsoft Edge. Without Edge, FreeStorage opens in your browser and shows a small message; choose OK there to quit.
 
 ## Features
 
@@ -159,7 +161,7 @@ Items in the Recycle Bin still take up space until you empty it.
 | "WizTree isn't installed" | Install WizTree in its default folder, then restart FreeStorage. |
 | "The scan needs permission to read the drive" | Scan again and choose Yes when Windows asks. |
 | "WizTree closed without finishing the scan" | Close any open WizTree window, then scan again. |
-| "FreeStorage has stopped" | Start `FreeStorage.bat` again, then reload the page. |
+| "FreeStorage has stopped" | Double-click `FreeStorage.pyw` again. |
 | "FreeStorage was restarted" | Reload the page. |
 | Projects asks you to scan again | Your last scan is from an older version. Scan once more. |
 | "An app is using it" | Close the app that uses the folder, then try again. |
@@ -171,7 +173,8 @@ Python standard library and one HTML page. There is no build step and nothing to
 
 | File | What it does |
 |---|---|
-| `app.py` | Local server, scanning and saved scans |
+| `FreeStorage.pyw` | Starts the app without a terminal |
+| `app.py` | Local server, app window, scanning and saved scans |
 | `analyze.py` | Turns a WizTree export into categories, advice, projects and comparisons. Never changes files. |
 | `clean.py` | Decides what may be cleaned, and cleans it. All code that removes your files is here. |
 | `rules.py` | What FreeStorage knows about folders |

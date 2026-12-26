@@ -310,10 +310,14 @@ def delete_files(root, keep_newer_than=0):
 def delete_folder(path):
     """Rename first: Windows refuses while any file inside is open, so an app in use is never half deleted."""
     doomed = f"{path}.freestorage-{uuid.uuid4().hex[:6]}"
-    try:
-        os.rename(long(path), long(doomed))
-    except PermissionError:
-        raise RuntimeError("An app is using it. Close the app and try again.") from None
+    for attempt in range(10):  # antivirus and indexing can hold a file for a moment
+        try:
+            os.rename(long(path), long(doomed))
+            break
+        except PermissionError:
+            time.sleep(0.1)
+    else:
+        raise RuntimeError("An app is using it. Close the app and try again.")
     left = []
 
     def retry(func, p, _):

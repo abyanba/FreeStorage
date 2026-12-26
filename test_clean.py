@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -103,6 +104,9 @@ try:
     C.delete_folder(str(n))
     assert os.listdir(home / "site") == [], "read-only and very long paths must go too"
     assert outside.exists(), "links must never be followed"
+    brief = open(put(home / "brief" / "f.js"), "rb")
+    threading.Timer(0.4, brief.close).start()
+    C.delete_folder(str(home / "brief"))  # held only for a moment, as antivirus does
 
     # planning, history and the final guard
     (home / "Downloads").mkdir()
