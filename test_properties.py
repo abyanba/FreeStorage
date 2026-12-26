@@ -97,6 +97,17 @@ def only_the_persons_own_or_known_places(r, box):
             assert not any((low + "\\").startswith(s + "\\") or s.startswith(low + "\\") for s in C.synced_folders()), path
 
 
+def rename(old, new):
+    """Windows can hold a file that was just written for a moment, so try again for up to 5 seconds."""
+    for left in range(49, -1, -1):
+        try:
+            return os.rename(old, new)
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.1)
+
+
 def nothing_is_lost(r, box):
     """Whatever changes between review and yes: other files survive, own files only ever move to the bin, and everything has a record."""
     C.APP_DIR = "Z:\\elsewhere"
@@ -139,9 +150,9 @@ def nothing_is_lost(r, box):
                     case 0: (s / "package-lock.json").unlink(missing_ok=True)
                     case 1: (s / "package.json").unlink(missing_ok=True)
                     case 2 if real:
-                        os.rename(s / "node_modules", s / f"moved{len(os.listdir(s))}"), junction(s / "node_modules", outside)
+                        rename(s / "node_modules", s / f"moved{len(os.listdir(s))}"), junction(s / "node_modules", outside)
                     case 3 if real:
-                        os.rename(s / "node_modules", s / f"moved{len(os.listdir(s))}"), put(s / "node_modules", b"a file now")
+                        rename(s / "node_modules", s / f"moved{len(os.listdir(s))}"), put(s / "node_modules", b"a file now")
                     case 4 if s.is_dir() and not os.path.isjunction(s) and r.random() < 0.5:  # the whole project moved away, with a link left behind
                         far.mkdir(exist_ok=True)
                         os.rename(s, far / s.name), junction(s, far / s.name)
@@ -951,7 +962,20 @@ addEventListener("load", async () => { try {
   }
   $("#keys").click(); check(dlg.open && dlg.innerText.includes("Shortcuts"), "the shortcuts button does nothing"); check(dlg.closedBy === "any", "a click outside doesn't close Shortcuts");
   toast("over the window"); check($("#toast").matches(":popover-open"), "a message hides behind an open window"); dlg.close();
-  await review(); check(dlg.closedBy === "closerequest", "a click outside closes the review"); dlg.close();
+  await review(); check(dlg.closedBy === "any", "a click outside doesn't close the review"); dlg.close();
+  data.cleaning = { finished: false, results: [], total: 1, current: "x" }; cleaning(); check(dlg.closedBy === "none", "the progress can be closed while cleaning"); data.cleaning = { ...data.cleaning, finished: true }; cleaning(); check(dlg.closedBy === "any", "a click outside doesn't close the result"); dlg.close(); data.cleaning = null;
+  picked.clear(); location.hash = "#projects"; await wait(500);
+  {
+    const row = $(".pick details").parentElement, box = s => row.querySelector(s), [left, part, whole] = ["[data-row=parts]", ".parts [data-pick]", "[data-row=whole]"], bar = () => $("#bar span")?.textContent.split(",")[0];
+    check(!box("details").open && $("[data-expand]").textContent === "Expand all", "rows should start closed");
+    $("[data-expand]").click(); await wait(200); check([...document.querySelectorAll("details")].every(d => d.open) && $("[data-expand]").textContent === "Collapse all", "Expand all did nothing");
+    box(part).click(); check(box(left).checked && bar() === "1 folder in 1 project", "ticking a project's folder: " + bar());
+    box(whole).click(); check(box(part).checked && box(part).disabled && box(left).checked && box(left).disabled && bar() === "1 whole project", "ticking a whole project: " + bar());
+    box(whole).click(); check(!box(part).disabled && bar() === "1 folder in 1 project", "unticking a whole project: " + bar());
+    await render(true); check(document.querySelectorAll("details[open]").length > 1, "redrawing a page closes its rows");
+    $("[data-expand]").click(); await wait(200); check(!document.querySelector("details[open]"), "Collapse all did nothing"); picked.clear(); sync();
+    $("[data-all]").click(); check(!document.querySelector("[data-row=whole]:checked") && picked.size === $("[data-all]").closest(".panel").querySelectorAll("[data-row=parts]").length, "Select all takes the person's own files"); picked.clear(); sync();
+  }
   for (const p of ["#explore", "#files", "#clean", "#history"]) { location.hash = p; await wait(300); data.error = "It failed"; await render(true); check(app.querySelector(".error")?.textContent === "It failed", "a failed scan is silent on " + p); data.error = null; }
   location.hash = "#files"; await wait(400);
   check([...document.querySelectorAll(".item:not(.head) .name")].every(n => n.firstChild.textContent.trim() === base(n.querySelector(".path").dataset.tip).trim()), "Largest files shows a wrong name");
@@ -990,8 +1014,7 @@ function look(where) {
   const root = dlg.open ? dlg : document.body, seen = e => e.checkVisibility({ visibilityProperty: true }) && !e.closest("#bar, #toast, #tip") && (dlg.open || !e.closest("dialog")), say = t => wrong.push(`${innerWidth} wide, ${where}: ${t}`);
   if (document.documentElement.scrollWidth > innerWidth) say("the page scrolls sideways");
   if (dlg.open && dlg.scrollWidth > dlg.clientWidth) say("the dialog is too narrow for its text");
-  if (innerWidth > 1000 && $("nav").scrollWidth > $("nav").clientWidth) say("the menu doesn't fit");
-  const here = $("nav [aria-current]"); if (here && (rect(here).left < rect($("nav")).left - 1 || rect(here).right > rect($("nav")).right + 1)) say("the open page is out of view in the menu");
+  const menu = $("nav"); if (menu.scrollWidth > menu.clientWidth || innerHeight > 500 && menu.scrollHeight > menu.clientHeight) say("the menu doesn't fit");
   const parts = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const add = (e, q) => { let l = q.left, t = q.top, r = q.right, b = q.bottom; for (let p = e; p !== document.documentElement; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") { const c = rect(p); l = Math.max(l, c.left); t = Math.max(t, c.top); r = Math.min(r, c.right); b = Math.min(b, c.bottom); } if (r - l > 1 && b - t > 1) parts.push([e, l, t, r, b]); };  // only what can be seen
   while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement; if (!n.data.trim() || !seen(e) || e.closest("svg, script, style, option")) continue; const g = document.createRange(); g.selectNodeContents(n); for (const q of g.getClientRects()) add(e, q); }

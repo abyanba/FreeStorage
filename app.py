@@ -480,14 +480,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/open" and scan:
             path = body
             if known(path) and '"' not in path and os.path.exists(path + "\\" if path.endswith(":") else path):
-                subprocess.Popen(f'"{WINDOWS}\\explorer.exe" /select,"{path}"')  # Explorer needs this exact quoting
+                open_in_front(f'"{WINDOWS}\\explorer.exe" /select,"{path}"')  # Explorer needs this exact quoting
                 return self.reply(200, {})
             return self.reply(404, {"error": "That item is no longer there. Scan again to refresh."})
         if self.path == "/api/open-bin":
-            subprocess.Popen([WINDOWS + r"\explorer.exe", "shell:RecycleBinFolder"])
+            open_in_front([WINDOWS + r"\explorer.exe", "shell:RecycleBinFolder"])
             return self.reply(200, {})
         if self.path == "/api/settings" and body in WINDOWS_SETTINGS:
-            subprocess.Popen([WINDOWS + r"\explorer.exe", WINDOWS_SETTINGS[body]])
+            open_in_front([WINDOWS + r"\explorer.exe", WINDOWS_SETTINGS[body]], "ApplicationFrameWindow")
             return self.reply(200, {})
         if self.path == "/api/config":
             try:
@@ -533,21 +533,53 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "Not found"})
 
 
-def app_window():
-    """The handle of our Edge window, or None."""
+def windows():
+    """(handle, title, kind) of every visible window, front to back."""
     user32, found = ctypes.windll.user32, []
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
     def look(hwnd, _):
-        title, kind = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(64)
-        user32.GetWindowTextW(ctypes.c_void_p(hwnd), title, 64)
-        user32.GetClassNameW(ctypes.c_void_p(hwnd), kind, 64)
-        if title.value == "FreeStorage" and kind.value.startswith("Chrome_WidgetWin") and user32.IsWindowVisible(ctypes.c_void_p(hwnd)):
-            found.append(hwnd)
+        title, kind, window = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(64), ctypes.c_void_p(hwnd)
+        if user32.IsWindowVisible(window):
+            user32.GetWindowTextW(window, title, 64)
+            user32.GetClassNameW(window, kind, 64)
+            found.append((hwnd, title.value, kind.value))
         return True
 
     user32.EnumWindows(look, None)
-    return ctypes.c_void_p(found[0]) if found else None
+    return found
+
+
+def app_window():
+    """The handle of our Edge window, or None."""
+    return next((ctypes.c_void_p(h) for h, title, kind in windows() if title == "FreeStorage" and kind.startswith("Chrome_WidgetWin")), None)
+
+
+def to_front(window):
+    """Windows only lets the program in use give away the focus, but any program may lift a window above the others."""
+    user32, window = ctypes.windll.user32, ctypes.c_void_p(window)
+    if user32.IsIconic(window):
+        user32.ShowWindow(window, 9)  # restore
+    for above in (-1, -2):  # always on top, then normal again: it stays in front
+        user32.SetWindowPos(window, ctypes.c_void_p(above), 0, 0, 0, 0, 0x1 | 0x2 | 0x40)  # keep size and place, show
+    user32.SetForegroundWindow(window)
+
+
+def open_in_front(command, kind="CabinetWClass"):
+    """Start Explorer or Windows Settings, and lift the window it opens above ours."""
+    before = {h for h, _, _ in windows()}
+    subprocess.Popen(command)
+
+    def lift():
+        for _ in range(50):  # up to 5 seconds
+            time.sleep(0.1)
+            if new := next((h for h, _, k in windows() if k == kind and h not in before), None):
+                return to_front(new)
+        # Explorer can also open a tab in a window that was there. That one is in front of its others.
+        if kind == "CabinetWClass" and (old := next((h for h, _, k in windows() if k == kind), None)):
+            to_front(old)
+
+    threading.Thread(target=lift, daemon=True).start()
 
 
 def open_window(url):

@@ -26,17 +26,6 @@ DAY = 86400
 # Folders Windows expects to exist. Things inside them can go, the folders themselves can't.
 SHELL_FOLDERS = {"desktop", "documents", "downloads", "music", "pictures", "videos", "contacts", "favorites", "links", "saved games", "searches", "3d objects"}
 LOCK_FILES = {"node_modules": ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"), "vendor": ("composer.lock",)}
-WHAT_HAPPENS = {
-    "bin": "This empties the bin.",
-    "old": "Files from the last {days} and files in use are kept.",
-    "files": "Files in use are kept.",
-    "folder": "Skipped if an app is using it.",
-    "command": "Uses the tool's own clean command.",
-    "recycle": "Moved to the Recycle Bin. You can restore it from there.",
-    "recycle-old": "Files from the last {days} and files in use are kept. The rest goes to the bin as one folder.",
-    "recycle-files": "Files in use are kept. The rest goes to the bin as one folder.",
-    "delete": "These are your own files, and you can't restore them.",
-}
 IN_SETTINGS = "To delete it for good instead, change this in Settings."
 
 
@@ -169,7 +158,6 @@ def plan(scan, rules, paths, gone, sets=(), kept=(), config=DEFAULTS):
     """What cleaning these paths would do. Nothing is touched. sets: known duplicates, so the last copy is never lost unnoticed."""
     items, skipped, limit = [], [], bin_limit()
     instead = lambda path: IN_SETTINGS if group_of(rules, path) != "own" else "Use File Explorer."
-    days = "day" if config["temp_days"] == 1 else f"{config['temp_days']} days"
     useful = {a["path"]: a["size"] for a in scan.get("advice", [])}  # without files that would be kept
     picked = []
     for p in sorted(set(paths), key=len):  # parents first, so nested picks count once
@@ -198,7 +186,7 @@ def plan(scan, rules, paths, gone, sets=(), kept=(), config=DEFAULTS):
         own = rule if rule and owner == path else None
         items.append({"path": path, "title": own["title"] if own else name, "size": useful.get(path, entry[1]), "method": method,
                       "personal": not own,
-                      "kind": "command" if method in COMMANDS else "recycle" if to_bin(method) else method, "happens": WHAT_HAPPENS["command" if method in COMMANDS else method].format(days=days),
+                      "kind": "command" if method in COMMANDS else "recycle" if to_bin(method) else method,
                       "effect": own["effect"] if own else None})
     with ThreadPoolExecutor(8) as pool:
         moving = [i for i in items if i["method"] == "recycle"]

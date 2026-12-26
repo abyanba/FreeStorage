@@ -29,6 +29,8 @@ FreeStorage shows what fills your Windows drive, explains what matters and what 
 3. Choose **Scan this laptop**. If Windows asks to allow WizTree, choose Yes, because it needs permission to read the whole drive.
 4. Wait one to two minutes. The scan only reads; it changes nothing. The menu appears when it is done.
 
+The menu is on the left. In a narrow window it shows icons only.
+
 Scans are saved, so next time the app opens with your last results. The button at the top right shows when the last scan was; click it to scan again. To quit, close the window. If a scan or clean-up is running, it finishes in the background first.
 
 The window uses Microsoft Edge. Without Edge, FreeStorage opens in your browser and shows a small message; choose OK there to quit.
@@ -42,7 +44,7 @@ Files and folders are always shown by their real names, such as `Temp`. The line
 - **Free space:** how much of the drive is free.
 - **Drive bar:** used space in eight categories: Windows, Apps, Games, Developer tools, Caches and temp, Photos and media, Documents, and Other. Click one to see its largest folders and files.
   - **Two sizes:** a folder can hold more than one category. "5.3 GB of 18.6 GB" means that 5.3 GB of the folder counts here, and the whole folder is 18.6 GB.
-  - **Very large folders** are split into the folders inside them. Files directly in such a folder get a row of their own: the file's name if it is really one file, or else "Only the files directly in it".
+  - **Very large folders** are split into the folders inside them. Files directly in such a folder get a row of their own: the file's name if it is really one file, or else "Loose files".
 - **Safe to clean:** the total, with the five largest items.
 
 ### What grew
@@ -54,7 +56,7 @@ Compares your latest scan with an older one, to show where your space went.
 - **Since:** choose which older scan to compare with.
 - Changes under 50 MB are left out. You can change this in [Settings](#settings).
 
-Some things grow without you doing anything. Windows restore points, for example, keep old versions of files that change, so they grow even when no new one is made. The page explains these in the list.
+Some things grow without you doing anything. Windows restore points, for example, keep old versions of files that change, so they grow even when no new one is made. Point at such an item to see why.
 
 You need at least two scans. Scanning about once a week gives useful comparisons.
 
@@ -69,9 +71,9 @@ Everything FreeStorage has advice for, in four groups:
 | **Worth a look** | Folders over 1 GB that FreeStorage doesn't recognise. |
 | **Keep** | Windows or your apps depend on these. |
 
-Open an item to see what it is, what happens if you remove it, how to do it yourself, and when it last changed. Items marked **Do it yourself** can't be cleaned from the app, usually because Windows or another app should do it.
+Open an item to see what it is, what happens if you remove it, and when it last changed. Items marked **Do it yourself** can't be cleaned from the app, usually because Windows or another app should do it. They show the steps instead.
 
-**Free-space goal.** Type how many GB you need, and FreeStorage finds a short list that gets you there. It uses safe items first, then things that can be rebuilt, with recently changed ones last. It never picks your own files. If the goal is out of reach, it says by how much and shows the largest things only you can decide on. After cleaning, **Find more** looks for the rest.
+**Free-space goal.** Type how many GB you need and choose **Suggest**. FreeStorage finds a short list that gets you there. It uses safe items first, then things that can be rebuilt, with recently changed ones last. It never picks your own files. If the goal is out of reach, it says by how much and shows the largest things only you can decide on. After cleaning, **Find more** looks for the rest.
 
 **Never suggest.** Open an item and choose **Never suggest this** to hide it. FreeStorage then stops suggesting it on every page, and won't remove it or any folder that holds it. The item itself stays where it is. To undo this, open the **Never suggest** group and choose **Suggest again**. Projects, Apps and Duplicates have the button too. In Explore, Largest files and What grew it is the crossed-out eye on each row, and the open eye takes the item off the list again.
 
@@ -80,8 +82,8 @@ Open an item to see what it is, what happens if you remove it, how to do it your
 Finds coding projects in your user folder and groups them by when you last worked on them: over a year ago, 6 to 12 months, 1 to 6 months, and the last month.
 
 - **Real age:** the date is your last edit or commit, or the day the folder was created if that is later. Installs and builds don't count.
-- **Clean rebuildable parts:** tick a project to remove only what can be made again. Your own files stay.
-- **Recycle a whole project:** open its row to find this. Before you confirm, you are warned about anything that may exist only on this laptop:
+- **Clean rebuildable parts:** tick a project to remove everything that can be made again, or open its row to tick single folders. Your own files stay.
+- **Remove the whole project:** open its row to find this. It includes the folders above it, so their boxes are locked. Before you confirm, you are warned about anything that may exist only on this laptop:
   - projects that aren't in Git or were never uploaded
   - changes that were never committed, commits that were never pushed, and stashes
   - files Git ignores, such as `.env`
@@ -168,6 +170,7 @@ The Recycle Bin itself can only be emptied. The review and the [protections](#ho
 ## Selecting, filtering and shortcuts
 
 - **Select all** ticks every row you can see in a list.
+- **Expand all** opens every row in a list that has details, and **Collapse all** closes them.
 - **Filter** narrows a list by name or path. It is on every list except What grew.
 - **Sort** Explore and Largest files by clicking Name, Size or Changed. Click again to reverse.
 - **Shortened names:** point at a name or path that ends in "…" to see all of it.
@@ -181,13 +184,13 @@ The Recycle Bin itself can only be emptied. The review and the [protections](#ho
 | Enter | Review what you selected |
 | Backspace | Go up one folder in Explore |
 | 1 to 9 | Switch page |
-| ? | Show the shortcuts. The keyboard button beside Settings does the same. Click outside the list to close it. |
+| ? | Show the shortcuts. The keyboard button beside Settings does the same. |
 
 On Projects, Select all, Ctrl + A and shift-clicking project rows select only rebuildable parts, never whole projects.
 
 ## What happens when you clean
 
-You always see a review first. It lists what will be deleted for good, what will move to the Recycle Bin, and what will be left alone and why.
+You always see a review first. It lists what will be deleted for good, what will move to the Recycle Bin, and what will be left alone and why. To cancel, click outside it or press Esc.
 
 This is what happens unless you change it in [Settings](#settings):
 
@@ -288,7 +291,7 @@ python test_duplicates.py
 python test_properties.py
 ```
 
-`test_properties.py` covers every bug and security problem found so far. It takes about 20 seconds and prints a seed; add `--seed` and that number to repeat a failure, or a rule's name to run only that one. Keep the project outside `AppData`, where FreeStorage never deletes project folders. The page is tested in Microsoft Edge, and skipped without it. One of these rules opens every page and dialog at several window sizes and looks for text that overlaps or is cut off.
+`test_properties.py` covers every bug and security problem found so far. It takes about a minute and prints a seed; add `--seed` and that number to repeat a failure, or a rule's name to run only that one. Keep the project outside `AppData`, where FreeStorage never deletes project folders. The page is tested in Microsoft Edge, and skipped without it. One of these rules opens every page and dialog at several window sizes and looks for text that overlaps or is cut off.
 
 Add `--recycle` to `test_clean.py` to also send one small file to the real Recycle Bin, or `--commands` to test the pip, uv, npm, Go and Dart commands (all five must be installed).
 
