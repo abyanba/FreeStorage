@@ -35,6 +35,8 @@ The window uses Microsoft Edge. Without Edge, FreeStorage opens in your browser 
 
 ## Features
 
+Files and folders are always shown by their real names, such as `Temp`. The line below says what they are and where, such as "Temporary files". Apps are shown by the name Windows gives them.
+
 ### Overview
 
 - **Free space:** how much of the drive is free.
@@ -176,7 +178,7 @@ The Recycle Bin itself can only be emptied. The review and the [protections](#ho
 | Enter | Review what you selected |
 | Backspace | Go up one folder in Explore |
 | 1 to 9 | Switch page |
-| ? | Show the shortcuts |
+| ? | Show the shortcuts. The keyboard button beside Settings does the same. |
 
 On Projects, Select all, Ctrl + A and shift-clicking project rows select only rebuildable parts, never whole projects.
 

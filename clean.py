@@ -197,7 +197,7 @@ def plan(scan, rules, paths, gone, sets=(), kept=(), config=DEFAULTS):
         rule, owner = rules.nearest(path)
         own = rule if rule and owner == path else None
         items.append({"path": path, "title": own["title"] if own else name, "size": useful.get(path, entry[1]), "method": method,
-                      "own": not own,
+                      "personal": not own,
                       "kind": "command" if method in COMMANDS else "recycle" if to_bin(method) else method, "happens": WHAT_HAPPENS["command" if method in COMMANDS else method].format(days=days),
                       "effect": own["effect"] if own else None})
     with ThreadPoolExecutor(8) as pool:
@@ -205,7 +205,7 @@ def plan(scan, rules, paths, gone, sets=(), kept=(), config=DEFAULTS):
         for i, bad in zip(moving, pool.map(lambda i: safe_check(i["path"]), moving)):
             if bad:
                 items.remove(i)
-                skipped.append({"path": i["path"], "title": i["title"], "reason": bad if i["own"] else f"{bad} {IN_SETTINGS}"})
+                skipped.append({"path": i["path"], "title": i["title"], "reason": bad if i["personal"] else f"{bad} {IN_SETTINGS}"})
     # Together they must fit too, or Windows erases the first ones to make room for the last.
     room = limit
     for i in sorted((i for i in items if to_bin(i["method"])), key=lambda i: i["size"]):
@@ -213,7 +213,7 @@ def plan(scan, rules, paths, gone, sets=(), kept=(), config=DEFAULTS):
         if room < 0:
             items.remove(i)
             skipped.append({"path": i["path"], "title": i["title"], "reason": f"Your selection is more than the Recycle Bin holds ({limit >> 30} GB). Clean this one separately, after you empty the bin."})
-    mine = [i for i in items if i["own"]]  # not packages, which can be installed again
+    mine = [i for i in items if i["personal"]]  # not packages, which can be installed again
     with ThreadPoolExecutor(8) as pool:
         for i, found in zip(mine, pool.map(lambda i: unsaved(i["path"], scan), mine)):
             i["warnings"] = found
@@ -342,7 +342,7 @@ def suggest(advice, need, now=None):
     open_items = [a for a in advice if not a["gone"]]
 
     def tier(a):
-        if not a["can"] or a.get("own") or to_bin(a["method"]) and not a.get("chosen"):  # chosen: rebuildable, but the person prefers the bin
+        if not a["can"] or a.get("personal") or to_bin(a["method"]) and not a.get("chosen"):  # chosen: rebuildable, but the person prefers the bin
             return None
         if a["verdict"] == "safe":
             return 0
@@ -646,7 +646,7 @@ class History:
 
 def clean(items, home, history, progress, config=DEFAULTS):
     for item in items:
-        progress["current"] = item["title"]
+        progress["current"] = item["path"]
         entry = {"id": uuid.uuid4().hex, "time": time.time(), "result": "interrupted", "freed": 0, "note": None,
                  **{k: item[k] for k in ("path", "title", "size", "kind")}}
         if item["method"] in ("recycle-old", "recycle-files"):

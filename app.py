@@ -287,7 +287,7 @@ def cleanable(path, cleaned, mine):
     group = clean.group_of(rules, path)
     if why := clean.kept_reason(path, mine):
         method, reason = None, why
-    return {"can": bool(method), "method": method, "own": bool(method) and group == "own", "chosen": group != "own" and config.get(group) == "bin", "why": reason, "gone": clean.is_gone(path, cleaned), "hidden": clean.is_gone(path, mine)}
+    return {"can": bool(method), "method": method, "personal": bool(method) and group == "own", "chosen": group != "own" and config.get(group) == "bin", "why": reason, "gone": clean.is_gone(path, cleaned), "hidden": clean.is_gone(path, mine)}
 
 
 def title_of(path):
@@ -513,7 +513,7 @@ class Handler(BaseHTTPRequestHandler):
                 if state["stage"]:
                     return self.reply(409, {"error": "Wait for the current scan or clean-up to finish."})
                 global progress
-                progress = {"total": len(items), "current": items[0]["title"], "results": [], "finished": False, "error": None}
+                progress = {"total": len(items), "current": items[0]["path"], "results": [], "finished": False, "error": None}
                 state.update(stage="cleaning", started=time.time(), error=None)
                 threading.Thread(target=run_clean, args=(items, choices)).start()  # not a daemon: quitting waits for the current clean-up
             return self.reply(200, overview())

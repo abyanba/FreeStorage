@@ -224,7 +224,7 @@ def settings_are_followed(r, box):
             mine = {k: v for k, v in before.items() if (home / k == place or place in (home / k).parents)}
             to_bin = config[group] == "bin" or config[group] == "auto" and (place.name == "venv" or place.parent.name == "b")
             assert group != "own" or place.name != "old" or i["warnings"], "no warning about work that exists nowhere else"
-            assert (i["kind"] == "recycle") == to_bin and i["own"] == (group == "own"), i
+            assert (i["kind"] == "recycle") == to_bin and i["personal"] == (group == "own"), i
             seen.add((group, config[group], e["result"]))
             for k, v in mine.items():
                 assert k not in left or left[k] == v
@@ -718,7 +718,7 @@ def only_the_reviewed_list_runs_once(r, box):
                     continue  # the same as before, so the review still counts
                 assert not json.loads(call(port, "POST", "/api/preview", body=json.dumps([str(f)]).encode())[1])["items"]
                 if valid and not app.state["stage"]:
-                    app.plans[valid] = (app.scan["scanned"], set(), app.config, [{"title": "t"}])
+                    app.plans[valid] = (app.scan["scanned"], set(), app.config, [{"title": "t", "path": "C:\\t"}])
                     assert call(port, "POST", "/api/clean", body=valid.encode())[0] == 409
                 valid = None
                 call(port, "POST", "/api/unkeep", body=json.dumps([str(f)]).encode())
@@ -799,7 +799,7 @@ def work_always_ends(r, box):
         app.analyze.analyze = lambda *a: dict(old) | fresh
         app.json = type("J", (), {"dump": staticmethod(lambda *a: (_ for _ in ()).throw(OSError(28, "No space left on device")) if kind == "save" else json.dump(*a)), "dumps": json.dumps, "loads": json.loads, "load": json.load})
         app.duplicates.find, app.clean.clean = step, step
-        app.plans["k"] = (app.scan["scanned"], set(), app.config, [{"title": "t"}])
+        app.plans["k"] = (app.scan["scanned"], set(), app.config, [{"title": "t", "path": "C:\\t"}])
         path = {"compare": "/api/compare", "clean": "/api/clean"}.get(kind, "/api/scan")
         assert call(port, "POST", path, body=b"k")[0] == 200
         for _ in range(3):
@@ -854,12 +854,12 @@ def goals_are_short_and_safe(r, box):
         for i in range(r.randint(0, 9)):
             method = r.choice(["folder", "old", "recycle", None])
             path = (r.choice(pool)["path"] if pool and r.random() < 0.3 else "C:") + f"\\{i}"
-            pool.append({"path": path, "size": r.randint(1, 50), "verdict": r.choice(["safe", "review", "unknown", "keep"]), "method": method, "own": method == "recycle" and r.random() < 0.3, "chosen": r.random() < 0.3, "can": bool(method), "gone": r.random() < 0.1, "modified": r.choice(["2020/01/01", "2999/01/01"])})
+            pool.append({"path": path, "size": r.randint(1, 50), "verdict": r.choice(["safe", "review", "unknown", "keep"]), "method": method, "personal": method == "recycle" and r.random() < 0.3, "chosen": r.random() < 0.3, "can": bool(method), "gone": r.random() < 0.1, "modified": r.choice(["2020/01/01", "2999/01/01"])})
         need = r.randint(1, 120)
         g = C.suggest(pool, need)
         items = g["items"]
         assert g["total"] == sum(i["size"] for i in items) and g["short"] == max(0, need - g["total"])
-        assert not any(i["own"] or i["method"] is None or i["method"] == "recycle" and not i["chosen"] or i["gone"] for i in items)
+        assert not any(i["personal"] or i["method"] is None or i["method"] == "recycle" and not i["chosen"] or i["gone"] for i in items)
         assert not any(a is not b and a["path"].startswith(b["path"] + "\\") for a in items for b in items), "counted twice"
         assert g["short"] or all(g["total"] - i["size"] < need for i in items), "holds something it doesn't need"
 
@@ -915,6 +915,11 @@ addEventListener("load", async () => { try {
       document.querySelectorAll("details").forEach(d => d.open = true);
       check(app.innerText.includes("data-hacked") || p === "#overview" || p === "#grew" || v, "test: no hostile name on " + p);
       check(!document.querySelector("[data-hacked], img, main svg:not(.i)"), "a name became part of the page on " + p);
+      if (p === "#overview") { view.cat = data.scan.categories[0].id; await render(true); }
+      const real = p === "#apps" ? [] : [...app.querySelectorAll(".name + .path[data-tip]")].filter(e => e.dataset.tip.includes("\\"));  // apps go by the name Windows gives them
+      check(real.every(e => e.previousElementSibling.textContent === base(e.dataset.tip)), "not the real name on " + p + " " + v);
+      if (p === "#clean" && v !== "hidden") check([...app.querySelectorAll(".pick .name")].map(e => e.textContent).join() === groups(v).map(g => names(g.items)).join(), "not the real names in " + v);
+      check(names([{ path: "C:\\A\\DXCache" }, { path: "C:\\B\\DxCache" }, { path: "C:\\Temp" }]) === "DXCache, Temp", "a group should use the largest one's spelling");
     }
     heads[p] = app.querySelector("h1").textContent;
   }
@@ -927,6 +932,14 @@ addEventListener("load", async () => { try {
   view.verdict = "hidden"; await render(true); for (let i = 0; i < 40 && $("[data-unkeep]"); i++) { $("[data-unkeep]").click(); await wait(300); }
   check(!data.scan.kept.length && view.verdict === "safe", "Suggest again did nothing");
   check(/^Scanned .+/.test($("#rescan").textContent) && $("#rescan").dataset.tip === "Scan again", "the scan button doesn't say when the last scan was");
+  for (const p of [HOSTILE_FILE.slice(0, HOSTILE_FILE.lastIndexOf("\\")), "C:"]) {
+    location.hash = "#explore"; await wait(300); await explore(p); await wait(200);
+    const shown = [...document.querySelectorAll(".item:not(.head) .name")].map(n => n.textContent.trim()), names = (await folder(p)).items.map(i => i.name.trim());
+    check(shown.length && shown.sort().join() === names.sort().join(), "Explore shows the wrong names in " + p + ": " + shown);
+  }
+  $("#keys").click(); check(dlg.open && dlg.innerText.includes("Shortcuts"), "the shortcuts button does nothing"); dlg.close();
+  location.hash = "#files"; await wait(400);
+  check([...document.querySelectorAll(".item:not(.head) .name")].every(n => n.firstChild.textContent.trim() === base(n.querySelector(".path").dataset.tip).trim()), "Largest files shows a wrong name");
   location.hash = "#settings"; await wait(400);
   const choose = async (id, v) => { const s = $("#set-" + id); s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); };
   check(!app.innerText.includes("undefined") && Object.keys(data.options).every(k => $("#set-" + k)?.options.length === data.options[k].values.length && $("#set-" + k).selectedIndex >= 0), "a setting is missing or has no name");
@@ -987,9 +1000,9 @@ addEventListener("load", async () => { try {
       look(p + (v || "")); document.querySelectorAll("details").forEach(d => d.open = true); await wait(50); look(p + (v || "") + ", opened");
     }
   }
-  const long = "long name ".repeat(12) + "x".repeat(150), e = result => ({ title: long, size: 9e9, freed: 9e9, result, note: long }), one = kind => ({ title: long, path: long, size: 9e9, kind, happens: long, effect: long, warnings: [long] });
+  const long = "long name ".repeat(12) + "x".repeat(150), e = result => ({ title: long, path: long, size: 9e9, freed: 9e9, result, note: long }), one = kind => ({ title: long, path: long, size: 9e9, kind, happens: long, effect: long, warnings: [long] });
   picked.set("C:\\x", 5); const real = window.fetch;
-  window.fetch = async (...a) => a[0] === "/api/preview" ? new Response(JSON.stringify({ id: "k", deleted: 9e9, moved: 9e9, crowded: true, items: [one("files"), one("recycle")], skipped: [{ title: long, reason: long }] })) : real(...a);
+  window.fetch = async (...a) => a[0] === "/api/preview" ? new Response(JSON.stringify({ id: "k", deleted: 9e9, moved: 9e9, crowded: true, items: [one("files"), one("recycle")], skipped: [{ title: long, path: long, reason: long }] })) : real(...a);
   await review(); look("review");
   data.cleaning = { finished: false, results: [], total: 2, current: long }; cleaning(); look("cleaning");
   data.cleaning = { finished: true, results: ["deleted", "recycled", "failed", "kept"].map(e), total: 4 }; cleaning(); look("result"); dlg.close();
@@ -1003,6 +1016,36 @@ addEventListener("load", async () => { try {
 def nothing_overlaps(r, box):
     """In a real browser, at any window size: no text or button covers another, runs out of the window or is cut off without a sign."""
     return in_browser(r, box, LAYOUT, [500, r.randint(520, 1230), r.randint(1231, 1290), r.randint(1291, 2000)], ["word " * 40, "x" * 200])
+
+
+def everything_keeps_its_own_details(r, box):
+    """Saying whether something may be cleaned never changes what else a list says about it, such as its name and title."""
+    port = serve(box)
+    home = Path(app.HOME)
+    for case in range(40):
+        places = r.sample(["Videos", "Pictures", "Downloads", "Music", "stuff", "AppData\\Local\\Temp", "AppData\\Local\\npm-cache", "OneDrive"], 5)
+        children = {}
+        for full in {str(home / p / q) for p in places for q in r.sample(["Clips", "Videos", "a.mp4", "b"], 2)}:
+            while full != "C:":
+                up, name = A.split(full)
+                if name not in [c[0] for c in children.setdefault(up, [])]:
+                    children[up].append([name, r.randint(1, 900) * MB, int("." not in name), "2020/01/01"])
+                full = up
+        sizes = {p: sum(c[1] for c in l) for p, l in children.items()}
+        files = [[f"{p}\\{c[0]}", c[1], ""] for p, l in children.items() for c in l]
+        app.config = any_settings(r)
+        app.scan = app.scan | {"scanned": 10 ** 9 + case, "children": children, "sizes": sizes, "biggest": files, "used": sum(c[1] for c in children["C:"])}
+        old = app.scan | {"scanned": 100 + case, "used": 0, "children": {p: [[c[0], c[1] // 2, *c[2:]] for c in l] for p, l in children.items()}}
+        app.save_scan(old)
+        get = lambda path: json.loads(call(port, "GET", path)[1])
+        for p in children:
+            for want, got in zip(A.folder_view(app.scan, app.rules, p)["items"], get("/api/folder?path=" + quote(p))["items"], strict=True):
+                assert want.items() <= got.items(), (want, got)
+        diff, shown = A.compare(old, app.scan, app.rules, app.HOME, app.config["grew_min"] << 20), get(f"/api/changes?since={100 + case}")
+        for want, got in zip(diff["grew"] + diff["shrank"], shown["grew"] + shown["shrank"], strict=True):
+            assert want.items() - {("gone", want["gone"])} <= got.items() and got["missing"] == want["gone"], (want, got)
+        for (path, size, _), got in zip(files, get("/api/biggest")["items"], strict=True):
+            assert (got["path"], got["name"], got["size"]) == (path, A.split(path)[1], size) and "own" not in got, got
 
 
 def the_page_holds_up(r, box):
@@ -1020,16 +1063,20 @@ def in_browser(r, box, script, widths, more=()):
     twins = [put(home / d / n, b"same" * MB) for d, n in zip(("Pictures", "Work"), real)]
     names = r.sample(MARKUP, len(MARKUP)) + list(more)
     advice = [{"title": n, "verdict": v, "category": "cache", "path": f"C:\\{n}\\{i}", "size": 5 * MB, "modified": n, "what": n, "effect": n, "how": n, "kept": MB} for i, (n, v) in enumerate(zip(names * 2, ["safe", "review", "unknown", "keep"] * 3))]
-    children = {"C:": [[n, 5 * MB, i % 2, n] for i, n in enumerate(names)]} | {str(t.parent): [[t.name, 36, 0, ""]] for t in twins} | {f"C:\\{n}": [[str(i), 5 * MB, 1, n] for i in range(12)] for n in names}
+    children = {"C:": [[n, 5 * MB, i % 2, n] for i, n in enumerate(names)], str(home): [["Pictures", 5 * MB, 1, ""], ["Work", 5 * MB, 1, ""]]} | {str(t.parent): [[t.name, 36, 0, ""]] for t in twins} | {f"C:\\{n}": [[str(i), 5 * MB, 1, n] for i in range(12)] for n in names}
+    up = str(home)
+    while up != "C:":  # the folders above it
+        up, name = A.split(up)
+        children.setdefault(up, []).append([name, 5 * MB, 1, ""])
     port = serve(box, children=children, sizes={"C:": 60 * MB}, advice=advice, biggest=[[f"C:\\{n}", 5 * MB, n] for n in names], repos=[], scanned=time.time() - 50,
-                 categories=[{"id": "cache", "size": 9 * MB, "groups": [[f"C:\\{n}", MB, n] for n in names]}],
+                 categories=[{"id": "cache", "size": 9 * MB, "groups": [[f"C:\\{n}", MB, "Called " + n] for n in names]}],
                  projects=[{"path": f"{home}\\{n}", "size": 9 * MB, "worked": "2020/01/01", "parts": [{"title": n, "effect": n, "path": f"{home}\\{n}\\node_modules", "size": MB}]} for n in names])
     app.apps.listing = lambda scan, home, least: {"items": [{"name": n, "path": f"C:\\{n}", "size": MB, "used": used, "game": True, "how": how} for n in names for used, how in ((0, None), (5, "Settings, " + n))], "until": 5}
     app.keep([f"C:\\{n}\\kept" for n in names], True)
     app.save_scan(app.scan | {"scanned": 100, "used": 0, "children": {}})
     app.DUPLICATES.write_text(json.dumps(D.find([str(t) for t in twins], {"done": 0, "total": 0, "stop": False}) | {"compared": time.time()}), "utf-8")
     for n in names:
-        app.history.write(id=n, path=n, title=n, time=1, result="failed", note=n, freed=0, size=5)
+        app.history.write(id=n, path=f"C:\\{n}", title="Called " + n, time=1, result="failed", note=n, freed=0, size=5)
     page = (HERE / "index.html").read_text("utf-8")
     at = page.index("\nconst TOKEN")
     app.HERE = box
@@ -1049,7 +1096,7 @@ def in_browser(r, box, script, widths, more=()):
 
 PROPERTIES = [only_the_persons_own_or_known_places, nothing_is_lost, settings_are_followed, settings_are_always_valid, kept_things_are_left_alone, long_paths_never_reach_the_bin, in_the_bin_means_in_the_bin, history_knows_where_things_are, app_dates_are_never_too_old, history_survives_crashes, damaged_scans_are_skipped, any_file_name_can_be_scanned,
               git_never_runs_a_projects_programs, folder_names_are_never_commands, every_request_gets_a_safe_answer, only_the_reviewed_list_runs_once, only_freestorage_is_trusted, work_always_ends,
-              closing_waits_and_stop_stays_stopped, goals_are_short_and_safe, duplicates_are_exact, the_page_holds_up, nothing_overlaps]
+              closing_waits_and_stop_stays_stopped, goals_are_short_and_safe, duplicates_are_exact, everything_keeps_its_own_details, the_page_holds_up, nothing_overlaps]
 
 
 def run_one(name, seed):

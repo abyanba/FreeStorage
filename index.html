@@ -140,7 +140,6 @@ select { font: inherit; color: var(--ink); background: var(--surface); border: 1
 .tools + .panel { margin-top: 12px; }
 .find { position: relative; flex: 0 1 300px; }
 #found { flex: 1; }
-.tools .plain:hover { color: var(--ink); text-decoration: underline; }
 .find svg { position: absolute; left: 11px; top: 10px; color: var(--muted); pointer-events: none; }
 .find input { width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px 7px 38px; }
 .all { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; font-size: 13px; color: var(--muted); }
@@ -230,6 +229,7 @@ kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-rad
   <symbol id="game" viewBox="0 0 24 24"><path d="M7.500 7h9a5 5 0 0 1 4.900 4l.6 4.200a2.500 2.500 0 0 1-4.400 1.900L16 15H8l-1.600 2.100A2.500 2.500 0 0 1 2 15.200L2.600 11a5 5 0 0 1 4.900-4zM8 9.500v3M6.500 11h3M15 11h.01M17.500 11h.01"/></symbol>
   <symbol id="window" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M3 9h18M6 6.800h.01M8.500 6.800h.01"/></symbol>
   <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h9M17 7h4M3 17h4M12 17h9"/><circle cx="14.500" cy="7" r="2.500"/><circle cx="9.500" cy="17" r="2.500"/></symbol>
+  <symbol id="keyboard" viewBox="0 0 24 24"><rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6.500 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M6.500 14h.01M17.500 14h.01M10 14h4"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></symbol>
   <symbol id="safe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.7-5"/></symbol>
@@ -246,7 +246,7 @@ kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-rad
 <header><div class="wrap">
   <span class="brand">FreeStorage</span>
   <nav aria-label="Pages"><a href="#overview">Overview</a><a href="#grew">What grew</a><a href="#clean">Clean up</a><a href="#projects">Projects</a><a href="#apps">Apps</a><a href="#duplicates">Duplicates</a><a href="#explore">Explore</a><a href="#history">History</a></nav>
-  <div class="right-end"><button id="rescan" class="btn quiet" data-tip="Scan again" aria-describedby="again"><svg class="i"><use href="#refresh"/></svg><span id="when"></span></button><span id="again" hidden>Scan again</span><a id="gear" class="ib" href="#settings" aria-label="Settings" data-tip="Settings"><svg class="i"><use href="#sliders"/></svg></a></div>
+  <div class="right-end"><button id="rescan" class="btn quiet" data-tip="Scan again" aria-describedby="again"><svg class="i"><use href="#refresh"/></svg><span id="when"></span></button><span id="again" hidden>Scan again</span><button id="keys" class="ib" data-keys aria-label="Shortcuts" data-tip="Shortcuts"><svg class="i"><use href="#keyboard"/></svg></button><a id="gear" class="ib" href="#settings" aria-label="Settings" data-tip="Settings"><svg class="i"><use href="#sliders"/></svg></a></div>
 </div></header>
 <main class="wrap" id="app" tabindex="-1" style="outline:0"></main>
 <dialog id="dlg" aria-labelledby="dt"></dialog>
@@ -271,6 +271,9 @@ const day = t => new Date(t * 1000).toLocaleString([], { day: "numeric", month: 
 const pct = (a, b) => { const p = 100 * a / (b || 1); return p < 1 ? "under 1%" : Math.round(p) + "%"; };
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
 const parentOf = p => p.slice(0, p.lastIndexOf("\\")), base = p => p.slice(p.lastIndexOf("\\") + 1);
+// Every item is shown by its real name. What we call it, such as "Temporary files" for Temp, only explains it on the line below.
+const called = (title, path) => title && title.toLowerCase() !== base(path).toLowerCase() ? title + ". " : "";
+const names = items => items.map(a => base(a.path)).filter((n, i, all) => all.findIndex(m => m.toLowerCase() === n.toLowerCase()) === i).join(", ");
 const label = p => p === data.scan.root ? `Drive ${p}` : base(p);
 const go = p => "#explore=" + encodeURIComponent(p);
 const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "just now" : m < 60 ? `${plural(m, "minute")} ago` : m < 1440 ? `${plural(Math.round(m / 60), "hour")} ago` : `${plural(Math.round(m / 1440), "day")} ago`; };
@@ -323,9 +326,9 @@ function overview() {
     <div class="drive ${open ? "dim" : ""}">${cats.map(c => `<button data-cat="${c.id}" class="${open === c ? "on" : ""}" style="flex:${c.size} 0 0;background:var(--${c.id})" aria-label="${CATS[c.id]}, ${size(c.size)}" data-tip="${CATS[c.id]}: ${size(c.size)}, ${pct(c.size, s.capacity)} of the drive"></button>`).join("")}
       <div class="free" style="flex:${s.free} 0 0" data-tip="Free: ${size(s.free)}, ${pct(s.free, s.capacity)} of the drive">Free</div></div>
     <div class="legend">${cats.map(c => `<button data-cat="${c.id}" aria-expanded="${open === c}"><span class="sw" style="background:var(--${c.id})"></span><span>${CATS[c.id]}</span><span class="num muted">${size(c.size)}</span></button>`).join("")}</div>
-    ${open ? `<section class="where"><h3>Largest in ${CATS[open.id]}</h3>${open.groups.slice(0, 10).map(([p, n, title]) => `<button class="row" data-go="${esc(p)}"><span><span class="name" style="display:block">${esc(title)}</span><span class="path" style="display:block" data-tip="${esc(p)}">${esc(p)}</span></span><span class="meter"><i style="width:${100 * n / open.groups[0][1]}%;background:var(--${open.id})"></i></span><span class="num right">${size(n)}</span></button>`).join("")}</section>` : ""}
+    ${open ? `<section class="where"><h3>Largest in ${CATS[open.id]}</h3>${open.groups.slice(0, 10).map(([p, n, title]) => `<button class="row" data-go="${esc(p)}"><span><span class="name" style="display:block">${esc(base(p))}</span><span class="path" style="display:block" data-tip="${esc(p)}">${esc(called(title, p) + p)}</span></span><span class="meter"><i style="width:${100 * n / open.groups[0][1]}%;background:var(--${open.id})"></i></span><span class="num right">${size(n)}</span></button>`).join("")}</section>` : ""}
     <section class="advice"><div class="top"><div><h2>${size(s.safe)} is safe to clean</h2><p class="muted" style="margin-top:6px">These take the most space. Nothing is removed until you choose it and confirm.</p></div><button class="btn" data-href="#clean">Choose what to clean</button></div>
-      <div class="panel">${groups("safe").slice(0, 5).map(g => `<button class="row" style="grid-template-columns:18px minmax(0,1fr) auto" data-href="#clean">${icon("safe", "v-safe")}<span><span class="name" style="display:block">${esc(g.title)}</span><span class="path" style="display:block">${esc(g.what)}</span></span><span class="num">${size(g.size)}</span></button>`).join("") || `<p class="row muted">Nothing to clean right now.</p>`}</div></section>`;
+      <div class="panel">${groups("safe").slice(0, 5).map(g => `<button class="row" style="grid-template-columns:18px minmax(0,1fr) auto" data-href="#clean">${icon("safe", "v-safe")}<span><span class="name" style="display:block">${esc(names(g.items))}</span><span class="path" style="display:block">${esc(called(g.title, g.path) + g.what)}</span></span><span class="num">${size(g.size)}</span></button>`).join("") || `<p class="row muted">Nothing to clean right now.</p>`}</div></section>`;
 }
 const changed = () => data.scan.changed ? `<p class="muted" style="margin-top:10px">You have cleaned since this scan, so sizes are out of date. <button data-scan style="text-decoration:underline;color:var(--ink)">Scan again</button></p>` : "";
 async function cleanPage() {
@@ -338,7 +341,7 @@ async function cleanPage() {
     ${tools()}<div class="panel">${groups(view.verdict).some(g => g.items.some(a => a.can)) ? `<div class="all"><label><input type="checkbox" data-all><span>Select all</span></label></div>` : ""}${groups(view.verdict).map(advice).join("") || `<p class="row muted">Nothing here right now.</p>`}</div>`}`;
 }
 const keptList = list => `<p class="muted" style="margin-top:14px">You chose to keep these. FreeStorage doesn't suggest them, and won't remove them or a folder that holds them.</p>
-    ${tools()}<div class="panel kept">${[...list].sort((a, b) => (b.size || 0) - (a.size || 0)).map(i => `<div class="row">${icon("hide", "muted")}<span><span class="name" style="display:block">${esc(i.title)}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(i.path)}</span></span><span class="num right">${i.size ? size(i.size) : ""}</span><button class="btn quiet" data-unkeep="${esc(JSON.stringify([i.path]))}" aria-label="Suggest ${esc(i.title)} again">Suggest again</button></div>`).join("")}</div>`;
+    ${tools()}<div class="panel kept">${[...list].sort((a, b) => (b.size || 0) - (a.size || 0)).map(i => `<div class="row">${icon("hide", "muted")}<span><span class="name" style="display:block">${esc(base(i.path))}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(called(i.title, i.path) + i.path)}</span></span><span class="num right">${i.size ? size(i.size) : ""}</span><button class="btn quiet" data-unkeep="${esc(JSON.stringify([i.path]))}" aria-label="Suggest ${esc(base(i.path))} again">Suggest again</button></div>`).join("")}</div>`;
 const keepBtn = (paths, text = "Never suggest this") => `<button class="btn quiet" data-keep="${esc(JSON.stringify(paths))}">${icon("hide")}${text}</button>`;
 async function historyPage() {
   const { items: log } = await now(api("history")), freed = log.reduce((n, e) => n + e.freed, 0), moved = log.some(e => e.now === "bin");
@@ -456,7 +459,7 @@ const NOW = { bin: ["restore", "In Recycle Bin", "You can still restore it from 
 const amount = e => e.result === "recycled" ? e.size : e.freed;
 function logRow(e) {
   const [i, word, more] = NOW[e.now] || RESULT[e.result] || RESULT.failed;
-  return `<div class="row">${icon(i, e.result === "failed" || e.result === "interrupted" ? "v-failed" : "muted")}<span><span class="name" style="display:block">${esc(e.title)}</span><span class="path" style="display:block" data-tip="${esc(e.path)}">${esc(e.note || e.path)}</span></span><span class="opt" ${more ? `data-tip="${more}"` : ""}>${word}</span><span class="num right">${amount(e) ? size(amount(e)) : ""}</span><span class="opt num right muted">${day(e.time)}</span></div>`;
+  return `<div class="row">${icon(i, e.result === "failed" || e.result === "interrupted" ? "v-failed" : "muted")}<span><span class="name" style="display:block">${esc(base(e.path))}</span><span class="path" style="display:block" data-tip="${esc(e.path)}">${esc(called(e.title, e.path) + (e.note || e.path))}</span></span><span class="opt" ${more ? `data-tip="${more}"` : ""}>${word}</span><span class="num right">${amount(e) ? size(amount(e)) : ""}</span><span class="opt num right muted">${day(e.time)}</span></div>`;
 }
 const groups = verdict => byKind(data.scan.advice.filter(a => a.verdict === verdict && !a.gone && !a.hidden));
 function byKind(list) {  // same kind of thing in many places becomes one line
@@ -467,8 +470,8 @@ function byKind(list) {  // same kind of thing in many places becomes one line
 function advice(g) {
   const many = g.items.length > 1;
   const can = g.items.filter(a => a.can);
-  return `<div class="pick">${can.length ? `<label><input type="checkbox" data-row="group" data-pick="${esc(JSON.stringify(can.map(a => [a.path, a.size])))}" aria-label="Select ${esc(g.title)}, ${size(g.size)}"></label>` : `<span></span>`}<details><summary>${icon(g.verdict, "v-" + g.verdict)}<span><span class="name" style="display:block">${esc(g.title)}</span><span class="path" style="display:block">${many ? plural(g.items.length, "place") : esc(g.path)}</span></span><span class="num">${can.length || g.verdict === "keep" ? "" : `<span class="tag" style="margin-right:14px">${g.why?.startsWith("Choose items") ? "Pick items inside" : "Do it yourself"}</span>`}${size(g.size)}</span>${icon("chev", "chev")}</summary>
-    <div class="body"><dl><dt>What it is</dt><dd>${esc(g.what)}</dd><dt>If you remove it</dt><dd>${esc(g.effect)}</dd><dt>${can.length ? "Or do it yourself" : "How to clean"}</dt><dd>${esc(g.how)}</dd>${g.kept ? `<dt>Kept for now</dt><dd>${size(g.kept)} from the last day, which apps may still need.</dd>` : ""}${many ? "" : `<dt>Last changed</dt><dd>${esc(g.modified.replaceAll("/", "-"))}</dd>`}</dl>
+  return `<div class="pick">${can.length ? `<label><input type="checkbox" data-row="group" data-pick="${esc(JSON.stringify(can.map(a => [a.path, a.size])))}" aria-label="Select ${esc(names(g.items))}, ${size(g.size)}"></label>` : `<span></span>`}<details><summary>${icon(g.verdict, "v-" + g.verdict)}<span><span class="name" style="display:block">${esc(names(g.items))}</span><span class="path" style="display:block">${esc(called(g.title, g.path) + (many ? plural(g.items.length, "place") : g.path))}</span></span><span class="num">${can.length || g.verdict === "keep" ? "" : `<span class="tag" style="margin-right:14px">${g.why?.startsWith("Choose items") ? "Pick items inside" : "Do it yourself"}</span>`}${size(g.size)}</span>${icon("chev", "chev")}</summary>
+    <div class="body"><dl><dt>What it is</dt><dd>${esc(g.what)}</dd><dt>If you remove it</dt><dd>${esc(g.effect)}</dd><dt>${can.length ? "Or do it yourself" : "How to clean"}</dt><dd>${esc(g.how)}</dd>${g.kept ? `<dt>Kept for now</dt><dd>${size(g.kept)} of new files, which apps may still need.</dd>` : ""}${many ? "" : `<dt>Last changed</dt><dd>${esc(g.modified.replaceAll("/", "-"))}</dd>`}</dl>
     ${many ? `<div class="sub places">${g.items.map(a => `<div class="row">${box(a)}<span class="path" data-tip="${esc(a.path)}">${esc(a.path)}</span><span class="num right">${size(a.size)}</span>${goIcon(a.path)}${openIcon(a.path)}${hideIcon(a.path)}</div>`).join("")}</div><div class="acts">${keepBtn(g.items.map(a => a.path), "Never suggest any of these")}</div>`
       : `<div class="acts"><button class="btn quiet" data-go="${esc(g.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(g.path)}">${icon("open")}Show in File Explorer</button>${keepBtn([g.path])}</div>`}</div></details></div>`;
 }
@@ -479,12 +482,11 @@ const goIcon = p => `<button class="ib" data-go="${esc(p)}" aria-label="Explore 
 
 const modes = on => `<div class="tabs"><button data-href="#explore" aria-pressed="${on === 0}">${icon("folder")}Folders</button><button data-href="#files" aria-pressed="${on === 1}">${icon("file")}Largest files</button></div>`;
 function rowName(i, showPath) {
-  const name = i.rest ? `Smaller changes in ${i.name}` : i.own ? i.title : i.name;
-  const note = i.cleaned ? "You cleaned this. " : i.new ? "New. " : "";
-  return `${esc(name)}${showPath ? `<span class="path" style="display:block${i.own && i.what ? ";white-space:normal" : ""}" data-tip="${esc(i.path)}">${note}${esc(i.own ? i.what || i.path : parentOf(i.path) + "\\")}</span>` : ""}`;
+  const note = i.rest ? "Smaller changes inside it. " : i.cleaned ? "You cleaned this. " : i.new ? "New. " : "";
+  return `${esc(i.name)}${showPath ? `<span class="path" style="display:block${i.own && i.what ? ";white-space:normal" : ""}" data-tip="${esc(i.path)}">${note}${esc(i.own ? called(i.title, i.path) + (i.what || i.path) : parentOf(i.path) + "\\")}</span>` : ""}`;
 }
 const sorted = items => [...items].sort((a, b) => (view.up ? 1 : -1) * (view.sort === "size" ? a.size - b.size : view.sort === "name" ? b.name.localeCompare(a.name, undefined, { numeric: true }) : a.modified.localeCompare(b.modified)));
-const tools = () => `<div class="tools"><label class="find">${icon("unknown")}<input id="find" type="search" placeholder="Filter this list" aria-label="Filter this list" value="${esc(view.find || "")}"></label><span id="found" class="muted" role="status"></span><button class="plain muted" data-keys>Shortcuts</button></div>`;
+const tools = () => `<div class="tools"><label class="find">${icon("unknown")}<input id="find" type="search" placeholder="Filter this list" aria-label="Filter this list" value="${esc(view.find || "")}"></label><span id="found" class="muted" role="status"></span></div>`;
 function table(items, max, showPath, change) {
   const by = (key, text) => change ? text : `<button class="sort" data-sort="${key}" aria-label="Sort by ${text.toLowerCase()}${view.sort !== key ? "" : key === "name" ? view.up ? ", Z to A" : ", A to Z" : view.up ? ", ascending" : ", descending"}">${text}${view.sort === key ? icon("chev", view.up ? "up" : "") : ""}</button>`;
   return `<div class="panel"><div class="item head">${items.some(i => i.can && !i.gone) ? `<span class="box"><input type="checkbox" data-all aria-label="Select all"></span>` : "<span></span>"}<span></span><span>${by("name", "Name")}</span><span class="opt">Advice</span><span class="opt"></span><span class="right">${change || by("size", "Size")}</span><span class="opt right">${change ? "Now" : by("modified", "Changed")}</span><span></span></div>${items.map(i => `<div class="item ${i.gone ? "gone" : ""}">${box(i)}${icon(i.folder ? "folder" : "file", "muted")}
@@ -529,7 +531,7 @@ async function grewPage() {
   const part = (title, items, head) => items.length ? `<section class="grew"><h2>${title}</h2>${table(items, max, true, head)}</section>` : "";
   app.innerHTML = `${errorLine()}<div class="top"><h1>${same ? "Used space is about the same" : `${size(Math.abs(c.used))} ${c.used > 0 ? "more" : "less"} space used`}</h1>
       <label class="since">Since <select id="since">${old.map(t => `<option value="${t}" ${t === view.since ? "selected" : ""}>${day(t)}</option>`).join("")}</select></label></div>
-    <p class="muted" style="margin-top:10px">Compared with your scan from ${ago(c.until)}. Changes under ${limit} are left out.</p>${changed()}
+    <p class="muted" style="margin-top:10px">From ${day(view.since)} to your latest scan, ${ago(c.until)}. Changes under ${limit} are left out.</p>${changed()}
     ${part("Grew", c.grew, "Grew by")}${part("Shrank", c.shrank, "Shrank by")}
     ${c.grew.length || c.shrank.length ? "" : `<div class="panel"><p class="row muted">Nothing changed by ${limit} or more. Try an older scan, or scan again later.</p></div>`}`;
 }
@@ -540,7 +542,7 @@ const GB = 2 ** 30;
 function goalResult() {
   const g = view.goal; if (!g) return "";
   const list = byKind(g.items), risky = g.items.filter(i => i.verdict !== "safe").length;
-  const row = (i, act) => `<div class="row">${icon(i.verdict, "v-" + i.verdict)}<span><span class="name" style="display:block">${esc(i.title)}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${i.items?.length > 1 ? plural(i.items.length, "place") : esc(i.path)}</span></span><span class="num right">${size(i.size)}</span>${act}</div>`;
+  const row = (i, act) => `<div class="row">${icon(i.verdict, "v-" + i.verdict)}<span><span class="name" style="display:block">${esc(names(i.items || [i]))}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(called(i.title, i.path) + (i.items?.length > 1 ? plural(i.items.length, "place") : i.path))}</span></span><span class="num right">${size(i.size)}</span>${act}</div>`;
   return `<div role="status">${g.items.length ? `<h3>${plural(g.items.length, "item")} can free about ${size(g.total)}</h3><p class="muted" style="margin-top:4px">${!risky ? "All of it is safe to clean." : `${risky === g.items.length ? (risky === 1 ? "This" : "These") : `${risky} of these`} can be rebuilt, but the project needs a reinstall or a longer build first.${risky < g.items.length ? " The rest is safe to clean." : ""}`} Files in use are kept, so it may be a little less.${g.items.some(i => i.method.startsWith("recycle")) ? ` Your settings send ${g.items.every(i => i.method.startsWith("recycle")) ? "it" : "some of it"} to the Recycle Bin, so that space is only free once you empty the bin.` : ""}</p>
       <div class="list">${list.map(i => row(i, goIcon(i.path))).join("")}</div><button class="btn" data-goal>Review this list</button>` : ""}
     ${g.short ? `<h3>${g.items.length ? `That is ${size(g.short)} short of your goal` : "Nothing can be cleaned automatically"}</h3><p class="muted" style="margin-top:4px">${g.ideas.length ? "These are the largest things only you can decide on. FreeStorage never picks them for you." : "There is nothing else large enough to suggest."}</p>${g.ideas.length ? `<div class="list">${g.ideas.map(i => row(i, goIcon(i.path))).join("")}</div>` : ""}` : ""}</div>`;
@@ -647,24 +649,24 @@ async function startReview() {
 }
 async function review() {
   const p = await api("preview", { method: "POST", body: JSON.stringify([...picked.keys()]) });
-  const li = i => `<li><span class="name">${esc(i.title)}</span><span class="num">${size(i.size)}</span><p>${esc(i.path)}</p><p>${esc([i.method === "recycle" ? "" : i.happens, i.effect].filter(Boolean).join(" "))}</p>${(i.warnings || []).map(w => `<p class="warn">${icon("alert")}<span>${esc(w)}</span></p>`).join("")}</li>`;
+  const li = i => `<li><span class="name">${esc(base(i.path))}</span><span class="num">${size(i.size)}</span><p>${esc(called(i.title, i.path) + i.path)}</p><p>${esc([i.method === "recycle" ? "" : i.happens, i.effect].filter(Boolean).join(" "))}</p>${(i.warnings || []).map(w => `<p class="warn">${icon("alert")}<span>${esc(w)}</span></p>`).join("")}</li>`;
   const del = p.items.filter(i => i.kind !== "recycle"), mov = p.items.filter(i => i.kind === "recycle");
   const risky = p.items.filter(i => i.warnings?.length);
   for (const l of [del, mov]) l.sort((a, b) => (b.warnings?.length || 0) - (a.warnings?.length || 0));
   const act = (del.length && mov.length ? "Delete and move" : del.length ? "Delete" : "Move to Recycle Bin") + (risky.length ? " anyway" : "");
-  show(`<h2 id="dt">${p.items.length ? "Check this list before you clean" : "Nothing here can be cleaned"}</h2>${del.length ? `<p>Frees up to ${size(p.deleted)}. New files and files in use are kept, so it may be less.${mov.length ? ` Another ${size(p.moved)} moves to the Recycle Bin.` : ""}</p>` : mov.length ? `<p>Nothing is deleted yet. You can restore these from the Recycle Bin.</p>` : ""}${risky.length ? `<p class="warn" role="alert">${icon("alert")}<span>${risky.length === 1 ? `${esc(risky[0].title)} has` : `${risky.length} of these have`} work that may not exist anywhere else.</span></p>` : ""}`,
+  show(`<h2 id="dt">${p.items.length ? "Check this list before you clean" : "Nothing here can be cleaned"}</h2>${del.length ? `<p>Frees up to ${size(p.deleted)}. New files and files in use are kept, so it may be less.${mov.length ? ` Another ${size(p.moved)} moves to the Recycle Bin.` : ""}</p>` : mov.length ? `<p>Nothing is deleted yet. You can restore these from the Recycle Bin.</p>` : ""}${risky.length ? `<p class="warn" role="alert">${icon("alert")}<span>${risky.length === 1 ? `${esc(base(risky[0].path))} has` : `${risky.length} of these have`} work that may not exist anywhere else.</span></p>` : ""}`,
     (del.length ? `<h3><span class="v-failed" style="display:grid">${icon("trash")}</span>Deleted for good</h3><ul>${del.map(li).join("")}</ul>` : "")
     + (mov.length ? `<h3><span class="muted" style="display:grid">${icon("restore")}</span>Moved to the Recycle Bin</h3><p class="muted" style="margin-top:4px">These ${size(p.moved)} are only freed once you empty the bin.${p.crowded ? " Your bin is nearly full, so Windows may permanently remove its oldest items to make room." : ""}</p><ul>${mov.map(li).join("")}</ul>` : "")
-    + (p.skipped.length ? `<h3><span class="muted" style="display:grid">${icon("keep")}</span>Left alone</h3><ul>${p.skipped.map(i => `<li><span class="name">${esc(i.title)}</span><span></span><p>${esc(i.reason)}</p></li>`).join("")}</ul>` : ""),
+    + (p.skipped.length ? `<h3><span class="muted" style="display:grid">${icon("keep")}</span>Left alone</h3><ul>${p.skipped.map(i => `<li><span class="name">${esc(base(i.path))}</span><span></span><p>${esc(called(i.title, i.path) + i.reason)}</p></li>`).join("")}</ul>` : ""),
     `<button class="btn quiet" data-close autofocus>Cancel</button>${p.items.length ? `<button class="btn ${del.length ? "danger" : ""}" data-clean="${p.id}">${act}</button>` : ""}`);
   dlg.querySelector("[data-close]").focus();
 }
 function cleaning() {
   const c = data.cleaning, n = c.results.length;
-  if (!c.finished) return show(`<h2 id="dt">Cleaning</h2><p role="status">${esc(c.current)}, ${Math.min(n + 1, c.total)} of ${c.total}</p>`, `<div class="done"><i style="width:${100 * n / c.total}%"></i></div><p class="muted" style="padding-bottom:22px">Keep FreeStorage open. Large folders can take a few minutes.</p>`);
+  if (!c.finished) return show(`<h2 id="dt">Cleaning</h2><p role="status">${esc(base(c.current))}, ${Math.min(n + 1, c.total)} of ${c.total}</p>`, `<div class="done"><i style="width:${100 * n / c.total}%"></i></div><p class="muted" style="padding-bottom:22px">Keep FreeStorage open. Large folders can take a few minutes.</p>`);
   const freed = c.results.reduce((t, e) => t + e.freed, 0), moved = c.results.filter(e => e.result === "recycled"), got = freed + moved.reduce((t, e) => t + e.size, 0), failed = c.results.filter(e => e.result === "failed").length;
   show(`<h2 id="dt">${freed ? `Freed ${size(freed)}` : moved.length ? `Moved ${size(moved.reduce((t, e) => t + e.size, 0))} to the Recycle Bin` : "Nothing was removed"}</h2>${freed && moved.length ? `<p>Another ${size(moved.reduce((t, e) => t + e.size, 0))} is in the Recycle Bin.</p>` : ""}${failed ? `<p>${plural(failed, "item")} couldn't be removed. The reason is below.</p>` : ""}${c.error ? `<p class="error">${esc(c.error)}</p>` : ""}${!view.goal ? "" : view.goal.need > got ? `<p>${size(view.goal.need - got)} short of your ${size(view.goal.need).replace(".0", "")} goal.</p>` : view.goal.need > freed ? "<p>You reach your goal once you empty the Recycle Bin.</p>" : "<p>You reached your goal.</p>"}`,
-    `<ul>${c.results.map(e => `<li><span class="chip ${e.result === "failed" ? "v-failed" : ""}">${icon(RESULT[e.result][0])}<span class="name">${esc(e.title)}</span></span><span class="num">${amount(e) ? size(amount(e)) : RESULT[e.result][1]}</span>${e.note ? `<p>${esc(e.note)}</p>` : ""}</li>`).join("")}</ul>`,
+    `<ul>${c.results.map(e => `<li><span class="chip ${e.result === "failed" ? "v-failed" : ""}">${icon(RESULT[e.result][0])}<span class="name">${esc(base(e.path))}</span></span><span class="num">${amount(e) ? size(amount(e)) : RESULT[e.result][1]}</span>${e.note ? `<p>${esc(e.note)}</p>` : ""}</li>`).join("")}</ul>`,
     `${view.goal && view.goal.need > got ? `<button class="btn quiet" data-more="${Math.max(1, Math.ceil((view.goal.need - got) / GB))}">Find more</button>` : ""}${moved.length ? `<button class="btn quiet" data-bin>${icon("trash")}Open Recycle Bin</button>` : ""}<button class="btn quiet" data-scan>${icon("refresh")}Scan again</button><button class="btn" data-close>Done</button>`);
 }
 
@@ -680,7 +682,7 @@ async function render(keepScroll) {
   $("#rescan").hidden = !!data.stage || !data.scan;
   $("nav").hidden = !!busy || !data.scan;  // there are no pages to open yet
   stamp();
-  $("#gear").hidden = $("nav").hidden;
+  $("#gear").hidden = $("#keys").hidden = $("nav").hidden;
   document.querySelectorAll("nav a, #gear").forEach(a => a.toggleAttribute("aria-current", !data.stage && !!data.scan && a.hash === (page === "files" ? "#explore" : "#" + page)));
   const here = $("nav [aria-current]"), row = $("nav"); if (here) row.scrollLeft = here.offsetLeft - row.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;  // in a narrow window the menu scrolls
   try {
@@ -741,8 +743,8 @@ document.addEventListener("click", async e => {
 const tip = e => {
   const cut = e.target.closest?.(".name, .path"), short = cut && cut.scrollWidth > cut.clientWidth && !cut.dataset.tip;  // shortened text shows itself in full
   const el = short ? cut : e.target.closest?.("[data-tip]"), t = $("#tip");
-  t.hidden = !el; if (!el) return;
-  t.textContent = short ? el.textContent : el.dataset.tip;
+  t.textContent = short ? el.textContent : el?.dataset.tip || "";
+  if (t.hidden = !t.textContent) return;
   const r = el.getBoundingClientRect(), x = e.clientX ?? r.left + r.width / 2, y = e.type === "focusin" ? r.bottom : e.clientY + 14;
   t.style.left = Math.max(8, Math.min(x + 8, innerWidth - t.offsetWidth - 8)) + "px";
   t.style.top = (y + t.offsetHeight + 8 > innerHeight ? y - t.offsetHeight - 24 : y + 4) + "px";
