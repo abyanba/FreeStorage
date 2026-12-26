@@ -129,7 +129,7 @@ try:
     todo = [i for i in p["items"] if i["method"] == "folder"]
     C.clean(todo + [{"path": str(outside), "title": "bad", "size": 1, "method": "folder", "kind": "folder"}], str(home), history, progress)
     assert [r["result"] for r in progress["results"]] == ["deleted", "failed"] and outside.exists()
-    history.write(id="cut", result="interrupted")
+    history.write(id="cut", path="C:\\cut", title="cut", time=0, result="interrupted")
     with open(history.file, "a") as f:
         f.write('{"id": "bro')
     assert [e["result"] for e in history.read()] == ["interrupted", "failed", "deleted"]
@@ -191,6 +191,8 @@ try:
         victim = put(home / "Downloads" / "freestorage-recycle-test.txt")
         assert C.recycle(str(victim)) is True
         assert not victim.exists() and C.bin_size() >= before + 1000
+        entry = {"id": 1, "path": str(victim), "time": time.time() - 5, "result": "recycled"}
+        assert C.where_now([entry]) == {1: "bin"}, "History must find it in the real bin"
         print("recycled ok")
 finally:
     shutil.rmtree(C.long(str(box)), onexc=lambda f, p, _: (os.chmod(p, 0o666), f(p)))  # Git makes its files read-only

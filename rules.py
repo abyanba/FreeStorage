@@ -51,7 +51,7 @@ RULES = [
      "Hibernate and fast startup stop working. Sleep still works.", "In an administrator terminal, run: powercfg /h off"),
     (r"C:\Windows.old", "Previous Windows version", "review", "windows", "Your old Windows, kept so you can roll back an upgrade.",
      "You can no longer go back to the earlier version.", "Settings, System, Storage, Temporary files."),
-    (r"C:\System Volume Information", "Restore points", "review", "windows", "Snapshots used by System Restore.",
+    (r"C:\System Volume Information", "Restore points", "review", "windows", "Snapshots Windows makes by itself, for example before updates. They keep old versions of files that change, so they grow without a new one being made. At their size limit, Windows removes the oldest.",
      "You lose the option to roll back to those dates.", "Search Windows for Create a restore point, then Configure."),
     (r"C:\Drivers", "Driver installers", "review", "windows", "Installer files left by the laptop maker or driver tools.",
      "Installed drivers keep working. You may need to download an installer again.", "Check for anything you put here yourself, then delete it."),
@@ -146,11 +146,12 @@ CLEAN = {
     r"**\venv": "recycle",
     r"**\env": "recycle",
 }
-# Each command is told exactly which folder to clean, so it can't touch another one.
+# Each command is told exactly which folder to clean, so it can't touch another one. The folder goes in the environment,
+# never on the command line: npm is a batch file, and a & in the path would start a second command.
 COMMANDS = {
-    "pip": (["pip", "cache", "purge", "--cache-dir", "{path}"], {}),
-    "uv": (["uv", "cache", "clean", "--cache-dir", "{path}"], {}),
-    "npm": (["npm", "cache", "clean", "--force", "--cache", "{path}"], {}),
+    "pip": (["pip", "cache", "purge"], {"PIP_CACHE_DIR": "{path}"}),
+    "uv": (["uv", "cache", "clean"], {"UV_CACHE_DIR": "{path}"}),
+    "npm": (["npm", "cache", "clean", "--force"], {"npm_config_cache": "{path}"}),
     "go": (["go", "clean", "-cache"], {"GOCACHE": "{path}"}),
     "dart": (["dart", "pub", "cache", "clean", "--force"], {"PUB_CACHE": "{path}"}),
 }
@@ -159,7 +160,7 @@ COMMANDS = {
 PROJECT_FILES = ("\\package.json", "\\pyproject.toml", "\\requirements.txt", "\\composer.json", "\\pubspec.yaml", "\\Cargo.toml", "\\go.mod", "\\pom.xml",
                  "\\build.gradle", "\\build.gradle.kts", "\\CMakeLists.txt", "\\Gemfile", "\\project.godot", ".sln", ".csproj")
 # Folders in the user folder that hold tools and their packages, not the person's projects.
-TOOL_FOLDERS = {"flutter", "fvm", "scoop", "go", "miniconda3", "anaconda3", "miniforge3"}
+TOOL_FOLDERS = {"knime-workspace", "flutter", "fvm", "scoop", "go", "miniconda3", "anaconda3", "miniforge3"}
 # Written by tools, so they say nothing about when someone last worked on a project.
 GENERATED = {"node_modules", "vendor", "venv", ".venv", "env", "__pycache__", "build", "dist", "out", "target", "bin", "obj", "coverage", "pods", "ephemeral",
              ".next", ".nuxt", ".dart_tool", ".gradle", ".godot", ".idea", ".vscode", ".vs", ".vite", ".turbo", ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".ipynb_checkpoints",

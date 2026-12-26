@@ -99,6 +99,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--bar); curs
 .pick .body { padding-left: 40px; }
 .tag { font-size: 13px; color: var(--muted); }
 .sub .row { grid-template-columns: 22px minmax(0, 1fr) 80px 34px 34px; }
+.places .row { grid-template-columns: 22px minmax(0, 1fr) 80px 34px 34px 34px; }
 .gone { opacity: .55; }
 #bar { position: sticky; bottom: 16px; display: flex; align-items: center; gap: 12px; margin-top: 20px; padding: 12px 14px 12px 20px; background: var(--ink); color: var(--plane); border-radius: 10px; }
 #bar span { flex: 1; }
@@ -163,6 +164,14 @@ kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-rad
 .parts .row { grid-template-columns: minmax(0, 1fr) 80px; padding: 5px 0; }
 .warn { color: var(--bad) !important; display: flex; gap: 8px; align-items: flex-start; } .warn svg { width: 16px; height: 16px; margin-top: 2px; }
 
+.dup .all, .dup summary { grid-template-columns: minmax(0, 1fr) 70px 80px 80px 18px; gap: 14px; }
+.dup .all { grid-template-columns: 44px minmax(0, 1fr) 70px 80px 80px 36px; }
+.dup .all span { padding: 9px 0; } .dup .all label span { margin-left: -6px; }
+
+.apps summary, .apps .head { grid-template-columns: 18px minmax(0, 1fr) 120px 80px 18px; gap: 14px; }
+.apps .head { display: grid; padding: 9px 18px; } .apps .body { padding-left: 50px; }
+.kept .row { grid-template-columns: 18px minmax(0, 1fr) 80px auto; }
+
 /* explore */
 .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 .top .tabs { margin: 0; }
@@ -196,24 +205,30 @@ kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-rad
 #tip { position: fixed; z-index: 9; pointer-events: none; background: var(--ink); color: var(--plane); padding: 6px 10px; border-radius: 6px; font-size: 13px; max-width: 320px; }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--plane); padding: 10px 16px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .sweep i { animation: none; width: 100%; opacity: .5; } }
+@media (max-width: 1180px) { #when { display: none; } }
+#when { white-space: nowrap; }
 @media (max-width: 860px) {
   .legend { grid-template-columns: repeat(2, 1fr); }
   .goal .row { gap: 10px; }
   .item, .grew .item { grid-template-columns: 18px 18px minmax(0, 1fr) 84px 34px; } .item > .opt { display: none; }
   .hist div.row { grid-template-columns: 18px minmax(0, 1fr) 80px; } .hist .opt { display: none; }
   .layer { grid-template-columns: 1fr; gap: 4px; } #when, #bar .hint { display: none; }
-  .age summary { grid-template-columns: minmax(0, 1fr) 80px 18px; } .age .all { grid-template-columns: 44px minmax(0, 1fr) 80px 36px; } .age .opt { display: none; }
+  :is(.age, .dup) summary { grid-template-columns: minmax(0, 1fr) 80px 18px; } :is(.age, .dup) .all { grid-template-columns: 44px minmax(0, 1fr) 80px 36px; } :is(.age, .dup, .apps) .opt { display: none; } .apps summary, .apps .head { grid-template-columns: 18px minmax(0, 1fr) 80px 18px; }
   nav { overflow-x: auto; scrollbar-width: none; }
 }
 @media (max-width: 560px) {
   .wrap { padding: 0 16px; } h1 { font-size: 30px; } header .wrap { gap: 12px; } .brand { display: none; } nav { gap: 0; } nav a { padding: 7px 6px; font-size: 14px; white-space: nowrap; } #rescan { font-size: 0; gap: 0; padding: 9px; }
   .legend { grid-template-columns: 1fr; } .where .row { grid-template-columns: minmax(0, 1fr) 80px; } .where .meter { display: none; }
-  dl { grid-template-columns: 1fr; } dd { margin-bottom: 8px; } .pick .body { padding-left: 8px; } .sub .row { grid-template-columns: 22px minmax(0, 1fr) 70px 30px 30px; gap: 8px; } .item { gap: 10px; padding-left: 12px; }
+  dl { grid-template-columns: 1fr; } dd { margin-bottom: 8px; } .pick .body { padding-left: 8px; } .sub .row { grid-template-columns: 22px minmax(0, 1fr) 70px 30px 30px; gap: 8px; } .places .row { grid-template-columns: 22px minmax(0, 1fr) 60px 30px 30px 30px; } .item { gap: 10px; padding-left: 12px; }
 }
 </style>
 </head>
 <body>
 <svg hidden>
+  <symbol id="copies" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="hide" viewBox="0 0 24 24"><path d="M4 4l16 16M9.500 5.800A9.700 9.700 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-3 3.700M6.300 7.500A16.500 16.500 0 0 0 2.500 12S6 18.500 12 18.500a9.400 9.400 0 0 0 4.500-1.200M10 10a2.800 2.800 0 0 0 4 4"/></symbol>
+  <symbol id="game" viewBox="0 0 24 24"><path d="M7.500 7h9a5 5 0 0 1 4.900 4l.6 4.200a2.500 2.500 0 0 1-4.400 1.900L16 15H8l-1.600 2.100A2.500 2.500 0 0 1 2 15.200L2.600 11a5 5 0 0 1 4.900-4zM8 9.500v3M6.500 11h3M15 11h.01M17.500 11h.01"/></symbol>
+  <symbol id="window" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M3 9h18M6 6.800h.01M8.500 6.800h.01"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></symbol>
   <symbol id="safe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.7-5"/></symbol>
@@ -229,14 +244,14 @@ kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-rad
 </svg>
 <header><div class="wrap">
   <span class="brand">FreeStorage</span>
-  <nav aria-label="Pages"><a href="#overview">Overview</a><a href="#grew">What grew</a><a href="#clean">Clean up</a><a href="#projects">Projects</a><a href="#explore">Explore</a><a href="#history">History</a></nav>
+  <nav aria-label="Pages"><a href="#overview">Overview</a><a href="#grew">What grew</a><a href="#clean">Clean up</a><a href="#projects">Projects</a><a href="#apps">Apps</a><a href="#duplicates">Duplicates</a><a href="#explore">Explore</a><a href="#history">History</a></nav>
   <span id="when" class="muted"></span>
   <button id="rescan" class="btn quiet"><svg class="i"><use href="#refresh"/></svg>Scan again</button>
 </div></header>
 <main class="wrap" id="app" tabindex="-1" style="outline:0"></main>
 <dialog id="dlg" aria-labelledby="dt"></dialog>
 <div id="tip" hidden></div><div id="toast" role="status" hidden></div>
-<script>
+<script nonce="{{NONCE}}">
 const TOKEN = "{{TOKEN}}", $ = s => document.querySelector(s), app = $("#app");
 const CATS = { windows: "Windows", apps: "Apps", games: "Games", dev: "Developer tools", cache: "Caches and temp", media: "Photos and media", docs: "Documents", other: "Other" };
 const VERDICTS = {
@@ -263,8 +278,8 @@ const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m 
 async function api(path, opts = {}) {
   let r;
   try { r = await fetch("/api/" + path, { ...opts, headers: { "X-Token": TOKEN } }); }
-  catch { throw Error("FreeStorage has stopped. Start it again, then reload this page."); }
-  if (r.status === 403) throw Error("FreeStorage was restarted. Reload this page.");
+  catch { throw Error("FreeStorage isn't answering. If this stays, close this window and open it again."); }
+  if (r.status === 403) throw Error("This window is out of date. Close it and open FreeStorage again.");
   const j = await r.json();
   if (!r.ok) throw Error(j.error);
   return j;
@@ -272,14 +287,29 @@ async function api(path, opts = {}) {
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 5000); }
 const folder = async p => cache[p] ??= await api("folder?path=" + encodeURIComponent(p));
 
+// Pages wait for their data. If another page was opened meanwhile, the slow one must not draw over it.
+let turn = 0;
+const LATE = Symbol("late");
+const now = async waiting => { const mine = turn; try { return await waiting; } finally { if (mine !== turn) throw LATE; } };
+
 /* ---------- pages ---------- */
+function comparing() {
+  app.innerHTML = `<div class="scan"><h1>Comparing your files</h1><div class="done" style="margin:28px 0 8px"><i id="read" style="width:0"></i></div><p class="muted num" id="secs" role="status"></p>
+    <p>FreeStorage reads files of the same size to check that their contents match. Nothing is changed.</p><button class="btn quiet" data-stop>Stop</button></div>`;
+  secs();
+}
 function scanning() {
+  if (data.stage === "comparing") return comparing();
   const sorting = data.stage === "sorting";
   app.innerHTML = `<div class="scan"><h1>${sorting ? "Sorting your files" : "Reading your drive"}</h1><div class="sweep"><i></i></div>
     <p class="muted num" id="secs"></p><p>${sorting ? "Grouping files and matching them with advice. Almost done." : "If Windows asks to allow WizTree, choose Yes. It needs permission to read the whole drive. Nothing is changed or deleted."}</p></div>`;
   secs();
 }
-const secs = () => { if ($("#secs")) $("#secs").textContent = `${plural(Math.round(data.elapsed), "second")} so far. This usually takes one to two minutes.`; };
+const secs = () => {
+  const c = data.comparing;
+  if ($("#read")) { $("#read").style.width = `${c.total ? Math.min(100, 100 * c.done / c.total) : 0}%`; $("#secs").textContent = c.total ? `${size(Math.min(c.done, c.total))} of ${size(c.total)} read` : "Looking for files that could match"; }
+  else if ($("#secs")) $("#secs").textContent = `${plural(Math.round(data.elapsed), "second")} so far. This usually takes one to two minutes.`;
+};
 function empty() {
   app.innerHTML = `<div class="scan"><h1>See what fills your drive</h1><p>FreeStorage reads the drive, shows what takes up space and explains what you can clean. Nothing is removed until you choose it and confirm.</p>
     ${data.wiztree ? `<button class="btn" data-scan>${icon("refresh")}Scan this laptop</button>` : `<p class="error">${icon("alert")}WizTree isn't installed. Install it from diskanalyzer.com, then restart FreeStorage.</p>`}</div>`;
@@ -300,21 +330,25 @@ function overview() {
 const changed = () => data.scan.changed ? `<p class="muted" style="margin-top:10px">You have cleaned since this scan, so sizes are out of date. <button data-scan style="text-decoration:underline;color:var(--ink)">Scan again</button></p>` : "";
 async function cleanPage() {
   const s = data.scan;
+  if (view.verdict === "hidden" && !s.kept.length) view.verdict = "safe";
   app.innerHTML = `${errorLine()}<h1>Clean up</h1><p class="muted" style="margin-top:10px">Tick what you want to remove. You see the full list before anything happens.</p>${changed()}
-    <section class="goal" aria-label="Free-space goal"><form><label for="gb">Free up</label><input id="gb" type="number" min="1" max="${Math.floor(s.capacity / GB)}" step="1" required inputmode="numeric" value="${view.gb ?? ""}" placeholder="20"><span>GB</span><button class="btn">Find the shortest list</button></form>${goalResult()}</section>
-    <div class="tabs" style="margin-top:32px">${Object.keys(VERDICTS).map(v => `<button data-verdict="${v}" aria-pressed="${view.verdict === v}">${icon(v, "v-" + v)}${VERDICTS[v][0]}<span class="muted num">${v === "safe" ? size(s.safe) : groups(v).length}</span></button>`).join("")}</div>
-    <p class="muted" style="margin-top:14px">${VERDICTS[view.verdict][1]}</p>
-    ${tools()}<div class="panel">${groups(view.verdict).some(g => g.items.some(a => a.can)) ? `<div class="all"><label><input type="checkbox" data-all><span>Select all</span></label></div>` : ""}${groups(view.verdict).map(advice).join("") || `<p class="row muted">Nothing here right now.</p>`}</div>`;
+    <section class="goal" aria-label="Free-space goal"><form><label for="gb">Free up</label><input id="gb" type="number" min="1" max="${Math.floor(s.capacity / GB)}" step="1" required inputmode="numeric" value="${esc(view.gb ?? "")}" placeholder="20"><span>GB</span><button class="btn">Find the shortest list</button></form>${goalResult()}</section>
+    <div class="tabs" style="margin-top:32px">${Object.keys(VERDICTS).map(v => `<button data-verdict="${v}" aria-pressed="${view.verdict === v}">${icon(v, "v-" + v)}${VERDICTS[v][0]}<span class="muted num">${v === "safe" ? size(s.safe) : groups(v).length}</span></button>`).join("")}${s.kept.length ? `<button data-verdict="hidden" aria-pressed="${view.verdict === "hidden"}">${icon("hide", "muted")}Never suggest<span class="muted num">${s.kept.length}</span></button>` : ""}</div>
+    ${view.verdict === "hidden" ? keptList(s.kept) : `<p class="muted" style="margin-top:14px">${VERDICTS[view.verdict][1]}</p>
+    ${tools()}<div class="panel">${groups(view.verdict).some(g => g.items.some(a => a.can)) ? `<div class="all"><label><input type="checkbox" data-all><span>Select all</span></label></div>` : ""}${groups(view.verdict).map(advice).join("") || `<p class="row muted">Nothing here right now.</p>`}</div>`}`;
 }
+const keptList = list => `<p class="muted" style="margin-top:14px">You chose to keep these. FreeStorage doesn't suggest them, and won't remove them or a folder that holds them.</p>
+    ${tools()}<div class="panel kept">${[...list].sort((a, b) => (b.size || 0) - (a.size || 0)).map(i => `<div class="row">${icon("hide", "muted")}<span><span class="name" style="display:block">${esc(i.title)}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(i.path)}</span></span><span class="num right">${i.size ? size(i.size) : ""}</span><button class="btn quiet" data-unkeep="${esc(JSON.stringify([i.path]))}" aria-label="Suggest ${esc(i.title)} again">Suggest again</button></div>`).join("")}</div>`;
+const keepBtn = (paths, text = "Never suggest this") => `<button class="btn quiet" data-keep="${esc(JSON.stringify(paths))}">${icon("hide")}${text}</button>`;
 async function historyPage() {
-  const { items: log } = await api("history"), freed = log.reduce((n, e) => n + e.freed, 0), moved = log.some(e => e.result === "recycled");
+  const { items: log } = await now(api("history")), freed = log.reduce((n, e) => n + e.freed, 0), moved = log.some(e => e.now === "bin");
   app.innerHTML = `${errorLine()}<div class="top"><h1>History</h1>${moved ? `<button class="btn quiet" data-bin>${icon("trash")}Open Recycle Bin</button>` : ""}</div>
     <p class="muted" style="margin-top:10px">${log.length ? `Everything FreeStorage has removed on this laptop, newest first. ${freed ? `${size(freed)} freed so far.` : ""}` : "Everything FreeStorage removes is listed here."}</p>
     ${log.length ? tools() : ""}<div class="panel hist">${log.map(logRow).join("") || `<p class="row muted">Nothing removed yet.</p>`}</div>`;
 }
 const AGES = [["Over a year ago", 365], ["6 to 12 months ago", 182], ["1 to 6 months ago", 30], ["In the last month", -Infinity]];
 async function projectsPage() {
-  const { items } = cache.projects ??= await api("projects");
+  const { items } = cache.projects ??= await now(api("projects"));
   if (!items) {
     app.innerHTML = `${errorLine()}<div class="scan"><h1>Projects</h1><p>Your last scan was made before FreeStorage could recognise projects. Scan again to see which ones you have stopped working on.</p><button class="btn" data-scan>${icon("refresh")}Scan again</button></div>`;
     return;
@@ -326,20 +360,53 @@ async function projectsPage() {
   const row = p => `<div class="pick">${p.parts.length ? `<label><input type="checkbox" data-row="parts" data-pick="${esc(JSON.stringify(p.parts.map(q => [q.path, q.size])))}" aria-label="Select what can be rebuilt in ${esc(p.name)}, ${size(p.can_free)}"></label>` : `<span></span>`}<details><summary><span><span class="name" style="display:block">${esc(p.name)}</span><span class="path" style="display:block" data-tip="${esc(p.path)}">${esc(parentOf(p.path) + "\\")}</span></span><span class="opt num muted">${date(p)}</span><span class="num right">${p.can_free ? size(p.can_free) : ""}</span><span class="opt num right muted">${size(p.size)}</span>${icon("chev", "chev")}</summary>
     <div class="body">${p.parts.length ? `<p class="muted">Tick the box on the left to remove only these. Your own files stay.</p><div class="sub parts">${p.parts.map(q => `<div class="row"><span><span class="name" style="display:block" data-tip="${esc(q.path)}">${esc(q.path.slice(p.path.length + 1))}</span><span class="path" style="display:block">${esc(q.effect)}</span></span><span class="num right">${size(q.size)}</span></div>`).join("")}</div>` : `<p class="muted">Nothing in this project can be rebuilt.</p>`}
       ${p.can ? `<label class="choice"><input type="checkbox" data-row="whole" data-pick="${esc(JSON.stringify([[p.path, p.size]]))}"><span>Move the whole project to the Recycle Bin, ${size(p.size)}<span class="path" style="display:block;white-space:normal">Includes your own files. Before you confirm, FreeStorage checks for work that isn't saved anywhere else.</span></span></label>` : `<p class="muted" style="margin-top:14px">The whole project can't be moved from here. ${esc(p.why || "")}</p>`}
-      <div class="acts"><button class="btn quiet" data-go="${esc(p.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(p.path)}">${icon("open")}Show in File Explorer</button></div></div></details></div>`;
+      <div class="acts"><button class="btn quiet" data-go="${esc(p.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(p.path)}">${icon("open")}Show in File Explorer</button>${keepBtn([p.path])}</div></div></details></div>`;
   app.innerHTML = `${errorLine()}<h1>${free ? `${size(free)} to win back in old projects` : "Projects"}</h1>
     <p class="muted" style="margin-top:10px;max-width:80ch">${old.length ? `You haven't worked on ${plural(old.length, "project")} for 6 months or more. ` : ""}Dates come from your last edit or commit, so installs and builds don't count.</p>${changed()}
     ${items.length ? tools() : `<div class="panel"><p class="row muted">No coding projects over 1 MB were found in your user folder.</p></div>`}
     ${by.filter(([, l]) => l.length).map(([title, l]) => `<section class="age"><h2>${title}</h2><p class="muted" style="margin-top:4px">${plural(l.length, "project")}, ${size(sum(l))} in all</p>
       <div class="panel"><div class="all"><label><input type="checkbox" data-all ${l.some(p => p.parts.length) ? "" : "disabled"}><span>Select everything that can be rebuilt</span></label><span class="opt">Last worked on</span><span class="right">Can rebuild</span><span class="opt right">Total</span><span></span></div>${l.map(row).join("")}</div></section>`).join("")}`;
 }
+async function appsPage() {
+  const { items, until } = cache.apps ??= await now(api("apps"));
+  const days = i => (Date.now() / 1000 - i.used) / 86400, sum = l => l.reduce((n, i) => n + i.size, 0);
+  const date = t => new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+  const by = [...AGES.map(([title, from], n) => [title, items.filter(i => i.used && days(i) >= from && (!n || days(i) < AGES[n - 1][1]))]), ["No record", items.filter(i => !i.used)]];
+  const old = [...by[0][1], ...by[1][1]];
+  const row = i => `<div class="app"><details><summary>${icon(i.game ? "game" : "window", "muted")}<span><span class="name" style="display:block">${esc(i.name)}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(i.path)}</span></span><span class="opt num muted">${i.used ? date(i.used) : ""}</span><span class="num right">${size(i.size)}</span>${icon("chev", "chev")}</summary>
+    <div class="body"><dl><dt>Last opened</dt><dd>${i.used ? date(i.used) : "Windows has no record. Check that you don't use it before you remove it."}</dd><dt>To remove it</dt><dd>${esc(i.how || "This has no uninstaller. Copy any saves kept inside it first.")}</dd></dl>
+      ${i.can ? `<label class="choice"><input type="checkbox" data-row="whole" data-pick="${esc(JSON.stringify([[i.path, i.size]]))}"><span>Move the folder to the Recycle Bin, ${size(i.size)}</span></label>` : i.how ? "" : `<p class="muted" style="margin-top:14px">It can't be moved from here. ${esc(i.why || "")}</p>`}
+      <div class="acts">${i.how?.startsWith("Settings") ? `<button class="btn quiet" data-settings="apps">${icon("window")}Open Installed apps</button>` : ""}<button class="btn quiet" data-go="${esc(i.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(i.path)}">${icon("open")}Show in File Explorer</button>${keepBtn([i.path])}</div></div></details></div>`;
+  app.innerHTML = `${errorLine()}<h1>${old.length ? `${size(sum(old))} in apps you may not use anymore` : "Apps and games"}</h1>
+    <p class="muted" style="margin-top:10px;max-width:80ch">Dates come from Windows and Steam. They miss apps that start by themselves or that another app opens, such as a launcher, so check before you uninstall. Microsoft Store apps and anything under 100 MB aren't listed.</p>
+    ${until === null ? "" : `<div class="about"><span class="v-review">${icon("alert")}</span><p><strong>Windows isn't recording which apps you open.</strong> ${until ? `Its last record is from ${date(until)}. ` : ""}Apps you opened after that can look unused; Steam games are still right. To get newer dates, turn on tracking of app launches in Windows' privacy settings. <button class="link" data-settings="privacy">Open privacy settings</button></p></div>`}${changed()}
+    ${items.length ? tools() : `<div class="panel"><p class="row muted">No apps or games over 100 MB were found.</p></div>`}
+    ${by.filter(([, l]) => l.length).map(([title, l]) => `<section class="age"><h2>${title}</h2><p class="muted" style="margin-top:4px">${plural(l.length, "app")}, ${size(sum(l))} in all${title === "No record" ? ". These aren't necessarily unused." : ""}</p>
+      <div class="panel apps"><div class="head"><span></span><span>Name</span><span class="opt">${title === "No record" ? "" : "Last opened"}</span><span class="right">Size</span><span></span></div>${l.map(row).join("")}</div></section>`).join("")}`;
+}
+async function duplicatesPage() {
+  const found = cache.duplicates ??= await now(api("duplicates")), sets = found.sets;
+  const skips = "Coding projects, games, programs, app data and synced folders are left out, because they need their own copies or keep them in sync.";
+  if (!sets) {
+    app.innerHTML = `${errorLine()}<div class="scan"><h1>Find duplicate files</h1><p>FreeStorage compares what is inside your files, so it also finds copies with different names. It looks at files of 1 MB or more in your user folder.</p><p class="muted">${skips}</p><button class="btn" data-compare>${icon("copies")}Compare my files</button></div>`;
+    return;
+  }
+  const extra = s => s[0].size * (s.length - 1), total = sets.reduce((n, s) => n + extra(s), 0), pick = l => esc(JSON.stringify(l.map(c => [c.path, c.size])));
+  const row = s => `<div class="pick"><label><input type="checkbox" data-row="copies" data-pick="${pick(s.slice(1))}" aria-label="Select the extra copies of ${esc(base(s[0].path))}, ${size(extra(s))}"></label><details><summary><span><span class="name" style="display:block">${esc(base(s[0].path))}</span><span class="path" style="display:block" data-tip="${esc(s[0].path)}">Keeps the one in ${esc(parentOf(s[0].path) + "\\")}</span></span><span class="opt num right muted">${s.length}</span><span class="opt num right muted">${size(s[0].size)}</span><span class="num right">${size(extra(s))}</span>${icon("chev", "chev")}</summary>
+    <div class="body"><p class="muted">These files are identical. Tick the ones you don't need, and leave at least one. If an app or script opens one of them, keep that one.</p><div class="sub">${s.map((c, n) => `<div class="row">${box({ ...c, can: !c.kept })}<span><span class="name" style="display:block" data-tip="${esc(c.path)}">${esc(base(c.path))}</span><span class="path" style="display:block">${n ? "" : c.kept ? "You chose to keep this. " : "Suggested to keep. "}${esc(parentOf(c.path) + "\\")}</span></span><span class="num right">${size(c.size)}</span>${goIcon(parentOf(c.path))}${openIcon(c.path)}</div>`).join("")}</div><div class="acts">${keepBtn(s.map(c => c.path), "Never suggest these copies")}</div></div></details></div>`;
+  app.innerHTML = `${errorLine()}<div class="top"><h1>${sets.length ? `${size(total)} in extra copies` : "No duplicate files"}</h1><button class="btn quiet" data-compare>${icon("refresh")}Compare again</button></div>
+    <p class="muted" style="margin-top:10px;max-width:80ch">${sets.length ? "Tick a file to remove its extra copies and keep one. FreeStorage suggests which one, preferring the original name, outside Downloads, Desktop and archive or backup folders. Open a row to choose another. " : ""}Compared ${ago(found.compared)}.${found.skipped ? ` ${plural(found.skipped, "file")} couldn't be read and ${found.skipped === 1 ? "was" : "were"} left out.` : ""}</p>${changed()}
+    ${sets.length ? `${tools()}<div class="panel dup"><div class="all"><label><input type="checkbox" data-all><span>Select all extra copies</span></label><span class="opt right">Copies</span><span class="opt right">Each</span><span class="right">Extra</span><span></span></div>${sets.map(row).join("")}</div>` : ""}
+    <p class="muted" style="margin-top:14px;max-width:80ch">Only files of 1 MB or more are compared. ${skips}</p>`;
+}
 const RESULT = { deleted: ["trash", "Deleted"], recycled: ["restore", "In Recycle Bin"], kept: ["safe", "Nothing removed"], failed: ["alert", "Not removed"], interrupted: ["alert", "Interrupted"] };
+const NOW = { bin: ["restore", "In Recycle Bin", "You can still restore it from the Recycle Bin."], back: ["folder", "Back in its place", "It is in its old place again."], left: ["trash", "No longer in the bin", "The bin was emptied, or it was moved somewhere else."] };
 const amount = e => e.result === "recycled" ? e.size : e.freed;
 function logRow(e) {
-  const [i, word] = RESULT[e.result] || RESULT.failed;
-  return `<div class="row">${icon(i, e.result === "failed" || e.result === "interrupted" ? "v-failed" : "muted")}<span><span class="name" style="display:block">${esc(e.title)}</span><span class="path" style="display:block" data-tip="${esc(e.path)}">${esc(e.note || e.path)}</span></span><span class="opt">${e.result === "recycled" ? "To Recycle Bin" : word}</span><span class="num right">${amount(e) ? size(amount(e)) : ""}</span><span class="opt num right muted">${day(e.time)}</span></div>`;
+  const [i, word, more] = NOW[e.now] || RESULT[e.result] || RESULT.failed;
+  return `<div class="row">${icon(i, e.result === "failed" || e.result === "interrupted" ? "v-failed" : "muted")}<span><span class="name" style="display:block">${esc(e.title)}</span><span class="path" style="display:block" data-tip="${esc(e.path)}">${esc(e.note || e.path)}</span></span><span class="opt" ${more ? `data-tip="${more}"` : ""}>${word}</span><span class="num right">${amount(e) ? size(amount(e)) : ""}</span><span class="opt num right muted">${day(e.time)}</span></div>`;
 }
-const groups = verdict => byKind(data.scan.advice.filter(a => a.verdict === verdict && !a.gone));
+const groups = verdict => byKind(data.scan.advice.filter(a => a.verdict === verdict && !a.gone && !a.hidden));
 function byKind(list) {  // same kind of thing in many places becomes one line
   const by = {};
   for (const a of list) (by[a.verdict === "unknown" ? a.path : a.title] ??= []).push(a);
@@ -350,18 +417,19 @@ function advice(g) {
   const can = g.items.filter(a => a.can);
   return `<div class="pick">${can.length ? `<label><input type="checkbox" data-row="group" data-pick="${esc(JSON.stringify(can.map(a => [a.path, a.size])))}" aria-label="Select ${esc(g.title)}, ${size(g.size)}"></label>` : `<span></span>`}<details><summary>${icon(g.verdict, "v-" + g.verdict)}<span><span class="name" style="display:block">${esc(g.title)}</span><span class="path" style="display:block">${many ? plural(g.items.length, "place") : esc(g.path)}</span></span><span class="num">${can.length || g.verdict === "keep" ? "" : `<span class="tag" style="margin-right:14px">${g.why?.startsWith("Choose items") ? "Pick items inside" : "Do it yourself"}</span>`}${size(g.size)}</span>${icon("chev", "chev")}</summary>
     <div class="body"><dl><dt>What it is</dt><dd>${esc(g.what)}</dd><dt>If you remove it</dt><dd>${esc(g.effect)}</dd><dt>${can.length ? "Or do it yourself" : "How to clean"}</dt><dd>${esc(g.how)}</dd>${g.kept ? `<dt>Kept for now</dt><dd>${size(g.kept)} from the last day, which apps may still need.</dd>` : ""}${many ? "" : `<dt>Last changed</dt><dd>${esc(g.modified.replaceAll("/", "-"))}</dd>`}</dl>
-    ${many ? `<div class="sub">${g.items.map(a => `<div class="row">${box(a)}<span class="path" data-tip="${esc(a.path)}">${esc(a.path)}</span><span class="num right">${size(a.size)}</span>${goIcon(a.path)}${openIcon(a.path)}</div>`).join("")}</div>`
-      : `<div class="acts"><button class="btn quiet" data-go="${esc(g.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(g.path)}">${icon("open")}Show in File Explorer</button></div>`}</div></details></div>`;
+    ${many ? `<div class="sub places">${g.items.map(a => `<div class="row">${box(a)}<span class="path" data-tip="${esc(a.path)}">${esc(a.path)}</span><span class="num right">${size(a.size)}</span>${goIcon(a.path)}${openIcon(a.path)}${hideIcon(a.path)}</div>`).join("")}</div><div class="acts">${keepBtn(g.items.map(a => a.path), "Never suggest any of these")}</div>`
+      : `<div class="acts"><button class="btn quiet" data-go="${esc(g.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(g.path)}">${icon("open")}Show in File Explorer</button>${keepBtn([g.path])}</div>`}</div></details></div>`;
 }
 const box = i => i.can && !i.gone ? `<span class="box"><input type="checkbox" data-row="item" data-pick="${esc(JSON.stringify([[i.path, i.size]]))}" aria-label="Select ${esc(base(i.path))}, ${size(i.size)}"></span>` : `<span></span>`;
 const openIcon = p => `<button class="ib" data-open="${esc(p)}" aria-label="Show ${esc(base(p))} in File Explorer" data-tip="Show in File Explorer">${icon("open")}</button>`;
+const hideIcon = p => `<button class="ib" data-keep="${esc(JSON.stringify([p]))}" aria-label="Never suggest ${esc(base(p))}" data-tip="Never suggest this">${icon("hide")}</button>`;
 const goIcon = p => `<button class="ib" data-go="${esc(p)}" aria-label="Explore ${esc(base(p))}" data-tip="Explore">${icon("chev")}</button>`;
 
 const modes = on => `<div class="tabs"><button data-href="#explore" aria-pressed="${on === 0}">${icon("folder")}Folders</button><button data-href="#files" aria-pressed="${on === 1}">${icon("file")}Largest files</button></div>`;
 function rowName(i, showPath) {
   const name = i.rest ? `Smaller changes in ${i.name}` : i.own ? i.title : i.name;
   const note = i.cleaned ? "You cleaned this. " : i.new ? "New. " : "";
-  return `${esc(name)}${showPath ? `<span class="path" style="display:block" data-tip="${esc(i.path)}">${note}${esc(i.own ? i.path : parentOf(i.path) + "\\")}</span>` : ""}`;
+  return `${esc(name)}${showPath ? `<span class="path" style="display:block${i.own && i.what ? ";white-space:normal" : ""}" data-tip="${esc(i.path)}">${note}${esc(i.own ? i.what || i.path : parentOf(i.path) + "\\")}</span>` : ""}`;
 }
 const sorted = items => [...items].sort((a, b) => (view.up ? 1 : -1) * (view.sort === "size" ? a.size - b.size : view.sort === "name" ? b.name.localeCompare(a.name, undefined, { numeric: true }) : a.modified.localeCompare(b.modified)));
 const tools = () => `<div class="tools"><label class="find">${icon("unknown")}<input id="find" type="search" placeholder="Filter this list" aria-label="Filter this list" value="${esc(view.find || "")}"></label><span id="found" class="muted" role="status"></span><button class="plain muted" data-keys>Shortcuts</button></div>`;
@@ -369,17 +437,17 @@ function table(items, max, showPath, change) {
   const by = (key, text) => change ? text : `<button class="sort" data-sort="${key}" aria-label="Sort by ${text.toLowerCase()}${view.sort !== key ? "" : key === "name" ? view.up ? ", Z to A" : ", A to Z" : view.up ? ", ascending" : ", descending"}">${text}${view.sort === key ? icon("chev", view.up ? "up" : "") : ""}</button>`;
   return `<div class="panel"><div class="item head">${items.some(i => i.can && !i.gone) ? `<span class="box"><input type="checkbox" data-all aria-label="Select all"></span>` : "<span></span>"}<span></span><span>${by("name", "Name")}</span><span class="opt">Advice</span><span class="opt"></span><span class="right">${change || by("size", "Size")}</span><span class="opt right">${change ? "Now" : by("modified", "Changed")}</span><span></span></div>${items.map(i => `<div class="item ${i.gone ? "gone" : ""}">${box(i)}${icon(i.folder ? "folder" : "file", "muted")}
     ${i.folder && !i.missing ? `<button class="name" data-go="${esc(i.path)}">${rowName(i, showPath)}</button>` : `<span class="name">${rowName(i, showPath)}</span>`}
-    <span class="opt chip ${i.gone ? "muted" : i.verdict ? "v-" + i.verdict : "muted"}" data-tip="${esc(i.can || !i.why ? i.title || "" : i.why)}">${i.gone ? icon("trash") + "Cleaned" : i.verdict ? i.verdict === "mixed" ? icon("unknown") + "Look inside" : icon(i.verdict) + VERDICTS[i.verdict][0] : i.can ? "Your files" : "No advice"}</span>
+    <span class="opt chip ${i.gone || i.hidden ? "muted" : i.verdict ? "v-" + i.verdict : "muted"}" data-tip="${esc(i.can || !i.why ? i.title || "" : i.why)}">${i.gone ? icon("trash") + "Cleaned" : i.hidden ? icon("hide") + "Never suggest" : i.verdict ? i.verdict === "mixed" ? icon("unknown") + "Look inside" : icon(i.verdict) + VERDICTS[i.verdict][0] : i.can ? "Your files" : "No advice"}</span>
     <span class="opt meter ${i.delta < 0 ? "less" : ""}"><i style="width:${100 * Math.abs(change ? i.delta : i.size) / max}%"></i></span><span class="num right">${change ? signed(i.delta) : size(i.size)}</span><span class="opt num right muted">${!change ? esc(i.modified.slice(0, 7).replace("/", "-")) : i.missing ? "Gone" : size(i.size)}</span>${i.missing ? "<span></span>" : openIcon(i.path)}</div>`).join("")}</div>`;
 }
 async function explore(path) {
   const root = data.scan.root;
   if (path !== root && !data.scan) return;
-  let f = await folder(path).catch(e => { toast(e.message); return folder(root); });
-  if (!f.items.length && f.path !== root) f = await folder(parentOf(f.path));  // a file, or nothing big inside
+  let f = await now(folder(path).catch(e => { toast(e.message); return folder(root); }));
+  if (!f.items.length && f.path !== root) f = await now(folder(parentOf(f.path)));  // a file, or nothing big inside
   const chain = [];
   for (let p = f.path; ; p = parentOf(p)) { chain.unshift(p); if (p === root || !p) break; }
-  const layers = await Promise.all(chain.map(folder));
+  const layers = await now(Promise.all(chain.map(folder)));
   const strip = (l, next) => {
     const big = l.items.filter(i => i.size > l.size / 400), rest = l.size - big.reduce((n, i) => n + i.size, 0);
     return big.map(i => `<${next ? "span" : "button"} class="${i.path === next ? "on" : i.folder ? "" : "hole"}" style="flex:${i.size} 0 0" ${next ? "" : i.folder ? `data-go="${esc(i.path)}" aria-label="${esc(i.name)}, ${size(i.size)}"` : `data-open="${esc(i.path)}" aria-label="Show ${esc(i.name)} in File Explorer"`} data-tip="${esc(i.name)}: ${size(i.size)}"></${next ? "span" : "button"}>`).join("") + (rest > 0 ? `<span class="hole" style="flex:${rest} 0 0" data-tip="Smaller items: ${size(rest)}"></span>` : "");
@@ -392,7 +460,7 @@ async function explore(path) {
     ${f.smaller > 0 || f.items.length > 200 ? `<p class="muted" style="margin-top:12px">${f.items.length > 200 ? `Showing 200 of ${f.items.length.toLocaleString()} items. ` : ""}${f.smaller > 0 ? `Items under 1 MB add up to ${size(f.smaller)}.` : ""}</p>` : ""}`;
 }
 async function files() {
-  const { items } = await api("biggest");
+  const { items } = await now(api("biggest"));
   app.innerHTML = `<div class="top"><h1>Largest files</h1>${modes(1)}</div>${tools()}${table(sorted(items), items[0]?.size || 1, true)}`;
 }
 
@@ -403,7 +471,7 @@ async function grewPage() {
     return;
   }
   if (!old.includes(view.since)) view.since = old[0];
-  const c = cache["grew" + view.since] ??= await api("changes?since=" + view.since), least = size(c.least).replace(".0", "");
+  const c = cache["grew" + view.since] ??= await now(api("changes?since=" + view.since)), least = size(c.least).replace(".0", "");
   const same = Math.abs(c.used) < c.least;
   const max = Math.max(...[...c.grew, ...c.shrank].map(i => Math.abs(i.delta)), 1);
   const part = (title, items, head) => items.length ? `<section class="grew"><h2>${title}</h2>${table(items, max, true, head)}</section>` : "";
@@ -448,7 +516,7 @@ function sync() {  // ticks and the bar always follow `picked`
 }
 const visible = b => b.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true });
 // The boxes that "select all" and Ctrl+A act on: only rows in view, and never whole projects.
-const rowBoxes = root => [...root.querySelectorAll("[data-row=group],[data-row=item],[data-row=parts]")].filter(b => visible(b) && !b.closest("details"));
+const rowBoxes = root => [...root.querySelectorAll("[data-row=group],[data-row=item],[data-row=parts],[data-row=copies]")].filter(b => visible(b) && !b.closest("details"));
 const tick = (box, on) => { for (const [p, b] of JSON.parse(box.dataset.pick)) on ? picked.set(p, b) : picked.delete(p); };
 let shift = false, anchor = null;  // anchor: the last box clicked, as its data-pick, because pages are redrawn
 for (const type of ["pointerdown", "keydown", "keyup"]) document.addEventListener(type, e => { shift = e.shiftKey; }, true);
@@ -465,24 +533,36 @@ document.addEventListener("change", e => {
   sync();
 });
 
+async function keep(paths, on) {
+  try {
+    data = await api(on ? "keep" : "unkeep", { method: "POST", body: JSON.stringify(paths) });
+    cache = {};
+    if (on) for (const p of [...picked.keys()]) if (paths.some(q => p === q || under(p, q) || under(q, p))) picked.delete(p);
+    if (view.goal) view.goal = await api("goal?bytes=" + view.goal.need);
+    await render(true);
+    toast(on ? "Hidden. To undo, open Clean up, then Never suggest." : "FreeStorage can suggest it again.");
+    app.focus({ preventScroll: true });
+  } catch (e) { toast(e.message); }
+}
+
 /* ---------- filter and shortcuts ---------- */
 function filter() {
   const box = $("#find"); if (!box) return;
   const words = (view.find = box.value).toLowerCase().split(/\s+/).filter(Boolean);
   let shown = 0;
-  document.querySelectorAll("#app .pick, #app .item:not(.head), #app .hist .row").forEach(r => {
+  document.querySelectorAll("#app .pick, #app .app, #app .item:not(.head), #app .hist .row, #app .kept .row").forEach(r => {
     const text = r.textContent.toLowerCase() + [...r.querySelectorAll("[data-tip]")].map(t => t.dataset.tip).join(" ").toLowerCase();
     r.hidden = !words.every(w => text.includes(w)); shown += !r.hidden;
   });
-  document.querySelectorAll(".age").forEach(s => s.hidden = !s.querySelector(".pick:not([hidden])"));
+  document.querySelectorAll(".age").forEach(s => s.hidden = !s.querySelector(":is(.pick, .app):not([hidden])"));
   $("#found").textContent = !words.length ? "" : shown ? `${shown.toLocaleString()} found` : "Nothing matches";
   sync();
 }
 document.addEventListener("input", e => { if (e.target.id === "find") filter(); });
-const PAGES = ["#overview", "#grew", "#clean", "#projects", "#explore", "#history"];
+const PAGES = ["#overview", "#grew", "#clean", "#projects", "#apps", "#duplicates", "#explore", "#history"];
 function shortcuts() {
   const line = (keys, text) => `<li><span>${text}</span><span>${keys.map(k => `<kbd>${k}</kbd>`).join(" ")}</span></li>`;
-  show(`<h2 id="dt">Shortcuts</h2>`, `<ul>${line(["Shift", "Click"], "Select everything between two rows")}${line(["Ctrl", "A"], "Select all rows in the list")}${line(["Esc"], "Clear the filter, then the selection")}${line(["/"], "Filter the list")}${line(["Enter"], "Review what you selected")}${line(["Backspace"], "Go up one folder in Explore")}${line(["1", "to", "6"], "Switch page")}${line(["?"], "Show this list")}</ul>`, `<button class="btn" data-close>Done</button>`);
+  show(`<h2 id="dt">Shortcuts</h2>`, `<ul>${line(["Shift", "Click"], "Select everything between two rows")}${line(["Ctrl", "A"], "Select all rows in the list")}${line(["Esc"], "Clear the filter, then the selection")}${line(["/"], "Filter the list")}${line(["Enter"], "Review what you selected")}${line(["Backspace"], "Go up one folder in Explore")}${line(["1", "to", "8"], "Switch page")}${line(["?"], "Show this list")}</ul>`, `<button class="btn" data-close>Done</button>`);
 }
 document.addEventListener("keydown", e => {
   if (dlg.open || !data?.scan || data.stage || e.altKey || e.metaKey) return;
@@ -507,8 +587,10 @@ const dlg = $("#dlg");
 dlg.addEventListener("cancel", e => { if (data.stage === "cleaning") e.preventDefault(); });
 function show(head, body, foot) { dlg.innerHTML = `<div class="dhead">${head}</div><div class="dbody">${body}</div>${foot ? `<div class="dfoot">${foot}</div>` : ""}`; if (!dlg.open) dlg.showModal(); }
 async function startReview() {
+  if (startReview.busy) return;
+  startReview.busy = true;
   const b = $("[data-review]"); if (b) { b.disabled = true; b.textContent = "Checking"; }
-  try { await review(); } catch (e) { toast(e.message); }
+  try { await review(); } catch (e) { toast(e.message); } finally { startReview.busy = false; }
   sync();
 }
 async function review() {
@@ -535,14 +617,14 @@ function cleaning() {
 }
 
 /* ---------- wiring ---------- */
-let turn = 0;
 async function render(keepScroll) {
+  turn++;
   const hash = location.hash.slice(1), [page, arg] = [hash.split("=")[0] || "overview", hash.includes("=") ? decodeURIComponent(hash.slice(hash.indexOf("=") + 1)) : null];
   $("#tip").hidden = true;
   if (data.stage === "cleaning") cleaning();
   const busy = data.stage && data.stage !== "cleaning";
   $("#rescan").hidden = !!data.stage || !data.scan;
-  $("#when").textContent = data.scan && !data.stage ? `Scanned ${ago(data.scan.scanned)}` : "";
+  $("#when").textContent = data.scan && !data.stage ? `Scanned ${ago(data.scan.scanned).replace(/ (minute|hour)s? ago/, (_, u) => u === "hour" ? " h ago" : " min ago")}` : "";
   document.querySelectorAll("nav a").forEach(a => a.toggleAttribute("aria-current", !data.stage && !!data.scan && a.hash === (page === "files" ? "#explore" : "#" + page)));
   try {
     if (busy) scanning();
@@ -552,19 +634,23 @@ async function render(keepScroll) {
     else if (page === "clean") await cleanPage();
     else if (page === "grew") await grewPage();
     else if (page === "projects") await projectsPage();
+    else if (page === "apps") await appsPage();
+    else if (page === "duplicates") await duplicatesPage();
     else if (page === "history") await historyPage();
     else overview();
-  } catch (e) { toast(e.message); }
+  } catch (e) { if (e === LATE) return; toast(e.message); }
   if (!busy && data.scan) { filter(); sync(); }
   if (!keepScroll) scrollTo(0, 0);
 }
 async function refresh() {
+  if (refresh.busy) return;  // answers must not overtake each other
+  refresh.busy = true;
   const before = data?.stage;
-  try { data = await api("overview"); } catch (e) { clearInterval(poll); poll = null; return toast(e.message); }
+  try { data = await api("overview"); } catch (e) { poll ??= setInterval(refresh, 1000); return toast(e.message); } finally { refresh.busy = false; }  // keep asking, or a dialog could stay open for good
   if (data.stage && !poll) poll = setInterval(refresh, 1000);
   if (!data.stage && poll) {
     clearInterval(poll); poll = null; cache = {};
-    if (before === "cleaning") { picked.clear(); cleaning(); view.goal = null; return render(true); }
+    if (before === "cleaning") { picked.clear(); data.cleaning ? cleaning() : dlg.close(); view.goal = null; return render(true); }
     if (!data.error) { picked.clear(); view.goal = null; if (location.hash.startsWith("#explore=")) location.hash = "#overview"; }  // that folder may be gone
   }
   if (data.stage && data.stage === before) data.stage === "cleaning" ? cleaning() : secs(); else render();
@@ -583,6 +669,10 @@ document.addEventListener("click", async e => {
   else if (d.sort) { view.up = view.sort === d.sort ? !view.up : false; view.sort = d.sort; render(true).then(() => $(`[data-sort=${d.sort}]`)?.focus({ preventScroll: true })); }
   else if ("close" in d) dlg.close();
   else if ("keys" in d) shortcuts();
+  else if ("compare" in d) { try { data = await api("compare", { method: "POST" }); poll ??= setInterval(refresh, 1000); render(); } catch (e) { toast(e.message); } }
+  else if ("stop" in d) { b.disabled = true; b.textContent = "Stopping"; api("compare-stop", { method: "POST" }).catch(e => toast(e.message)); }
+  else if (d.settings) api("settings", { method: "POST", body: d.settings }).catch(e => toast(e.message));
+  else if (d.keep || d.unkeep) keep(JSON.parse(d.keep || d.unkeep), !!d.keep);
   else if ("bin" in d) api("open-bin", { method: "POST" }).catch(e => toast(e.message));
   else if (d.clean) { b.disabled = true; try { data = await api("clean", { method: "POST", body: d.clean }); cleaning(); poll ??= setInterval(refresh, 700); } catch (e) { dlg.close(); toast(e.message); } }
   else if (d.open) api("open", { method: "POST", body: d.open }).catch(e => toast(e.message));

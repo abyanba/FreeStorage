@@ -2,8 +2,12 @@
 import ctypes
 import functools
 import gzip
+import hashlib
+import hmac
+import http.client
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -11,27 +15,82 @@ import sys
 import threading
 import time
 import webbrowser
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import analyze
+import apps
 import clean
+import duplicates
 
 HERE = Path(__file__).parent
 SCANS = HERE / "data" / "scans"  # one <time>.json.gz per scan
+DUPLICATES = HERE / "data" / "duplicates.json"  # the last comparison
+KEPT = HERE / "data" / "kept.json"  # what the person never wants to see suggested
 HOME = os.path.expanduser("~")
 PORT = 8777
-TOKEN = secrets.token_urlsafe(24)
+TOKEN = secrets.token_urlsafe(32)  # replaced by saved_key() when the app starts
+WINDOWS = os.environ.get("SystemRoot", r"C:\Windows")
 WIZTREE = next((p for p in (Path(os.environ.get(v, "")) / "WizTree" / "WizTree64.exe" for v in ("ProgramFiles", "ProgramFiles(x86)")) if p.is_file()), None)
 
 lock = threading.Lock()
-state = {"stage": None, "started": 0, "error": None}  # stage: None | "reading" | "sorting" | "cleaning"
+state = {"stage": None, "started": 0, "error": None}  # stage: None | "reading" | "sorting" | "cleaning" | "comparing"
 plans = {}  # the last reviewed clean-up, waiting for a yes
 progress = None  # the clean-up that is running, or the last one
+comparing = {"done": 0, "total": 0, "stop": False}  # bytes read by the duplicate finder
 history = clean.History(HERE / "data" / "history.jsonl")
 scan = None
 rules = analyze.Rules(HOME)
+
+
+SETTINGS = {"apps": "ms-settings:appsfeatures", "privacy": "ms-settings:privacy-general"}  # the only pages the app may open
+SCAN_PARTS = {"root", "capacity", "free", "used", "unlisted", "files", "categories", "advice", "biggest", "sizes", "children", "scanned"}
+
+
+def saved_key():
+    """The key that opens the page. Other accounts on this laptop can reach the port, so only this account may read the file."""
+    file = HERE / "data" / "key"
+    try:
+        key = file.read_text("ascii").strip()
+        if len(key) >= 32:
+            return key
+    except (OSError, ValueError):
+        pass
+    key = secrets.token_urlsafe(32)
+    try:
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("", "ascii")
+        # The folder may be shared with others, so close the file before the key goes in.
+        subprocess.run([WINDOWS + r"\System32\icacls.exe", str(file), "/inheritance:r", "/grant:r", f"{os.environ['USERDOMAIN']}\\{os.environ['USERNAME']}:F"],
+                       check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        file.write_text(key, "ascii")
+    except (OSError, KeyError, subprocess.CalledProcessError):
+        pass  # then the key lasts until the app closes
+    return key
+
+
+def proof(challenge):
+    """Shows that we know the key without giving it away."""
+    return hmac.new(TOKEN.encode(), b"FreeStorage " + challenge.encode(), hashlib.sha256).hexdigest()
+
+
+def is_ours(port):
+    """Whether the program on this port is FreeStorage. Anything else must not be opened or told the key."""
+    challenge, ask = secrets.token_urlsafe(16), http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        ask.request("GET", "/who?" + challenge)
+        return hmac.compare_digest(ask.getresponse().read(1000), proof(challenge).encode())
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        ask.close()
+
+
+def ps_quote(text):
+    """A PowerShell string. PowerShell also ends strings at curly quotes, which folder names may hold."""
+    return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", str(text)) + "'"
 
 
 def scan_ids():
@@ -45,17 +104,28 @@ def scan_file(when):
 
 @functools.lru_cache(maxsize=1)
 def load_scan(when):
-    with gzip.open(scan_file(when), "rt", encoding="utf-8") as f:
-        return json.load(f)
+    """Raises OSError or ValueError if the file is damaged or incomplete."""
+    try:
+        with gzip.open(scan_file(when), "rt", encoding="utf-8") as f:
+            found = json.load(f)
+    except (EOFError, zlib.error) as e:
+        raise ValueError("damaged") from e
+    if not isinstance(found, dict) or not SCAN_PARTS <= found.keys():
+        raise ValueError("incomplete")
+    return found
 
 
 def save_scan(result):
     SCANS.mkdir(parents=True, exist_ok=True)
     file = scan_file(int(result["scanned"]))
     part = file.with_suffix(".part")
-    with gzip.open(part, "wt", encoding="utf-8", compresslevel=3) as f:
-        json.dump(result, f)
-    part.replace(file)
+    try:
+        with gzip.open(part, "wt", encoding="utf-8", compresslevel=3) as f:
+            json.dump(result, f)
+        part.replace(file)
+    except OSError as e:
+        part.unlink(missing_ok=True)
+        raise RuntimeError(f"Your new scan is ready to use, but it couldn't be saved: {e.strerror}. Free up some space, then scan again to keep it.") from e
     # Keep the two newest, then the last one of each day, 12 in all (about 2 MB each).
     ids, keep, days = scan_ids(), [], set()
     for n, when in enumerate(ids):
@@ -70,11 +140,12 @@ def save_scan(result):
 def changes(since):
     old = load_scan(since)
     result = analyze.compare(old, scan, rules, HOME)
+    mine = kept()
     cleaned, now_gone = {e["path"].lower() for e in history.read() if old["scanned"] < e.get("time", 0) <= scan["scanned"] and e["result"] in ("deleted", "recycled")}, gone()
     for i in result["grew"] + result["shrank"]:
         i["cleaned"] = i["delta"] < 0 and any(clean.is_gone(i["path"], {p}) or p.startswith(i["path"].lower() + "\\") for p in cleaned)
         i["missing"] = i.pop("gone")
-        i |= cleanable(i["path"], now_gone)
+        i |= cleanable(i["path"], now_gone, mine)
         if i["rest"] or i["missing"]:
             i["can"] = False
     return result | {"since": since, "until": scan["scanned"]}
@@ -89,18 +160,17 @@ def run_scan():
         work.mkdir(parents=True)
         out = work / "scan.csv"
         # WizTree run normally restarts itself as admin and returns at once, so start it as admin and wait for that one.
-        quote = lambda s: "'" + str(s).replace("'", "''") + "'"
         args = f'"C:" /export="{out}" /admin=1 /sortby=0 /exportalldates=1'
-        command = f"$ErrorActionPreference='Stop'; Start-Process -FilePath {quote(WIZTREE)} -ArgumentList {quote(args)} -Verb RunAs -Wait"
-        ran = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command], timeout=900, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        command = f"$ErrorActionPreference='Stop'; Start-Process -FilePath {ps_quote(WIZTREE)} -ArgumentList {ps_quote(args)} -Verb RunAs -Wait"
+        ran = subprocess.run([WINDOWS + r"\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command], timeout=900, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         if ran.returncode:
             raise RuntimeError("The scan needs permission to read the drive. Scan again and choose Yes when Windows asks to allow WizTree.")
         if not out.is_file():
             raise RuntimeError("WizTree closed without finishing the scan. Close any open WizTree window, then scan again.")
         state["stage"] = "sorting"
         result = analyze.analyze(out, HOME) | {"scanned": time.time()}
+        scan, rules = result, analyze.Rules(HOME)  # before saving: on a full drive the scan is needed most
         save_scan(result)
-        scan, rules = result, analyze.Rules(HOME)
     except subprocess.TimeoutExpired:
         state["error"] = "The scan took longer than 15 minutes, so it was stopped. Close WizTree if it is open, then scan again."
     except Exception as e:
@@ -110,9 +180,64 @@ def run_scan():
         state["stage"] = None
 
 
+def run_compare():
+    try:
+        found = duplicates.find(duplicates.candidates(scan, rules, lambda p: clean.method_for(rules, p)[0] == "recycle"), comparing)
+        if found:
+            DUPLICATES.write_text(json.dumps(found | {"compared": time.time()}), "utf-8")
+    except Exception as e:
+        state["error"] = f"The comparison failed: {e}"
+    finally:
+        state["stage"] = None
+
+
+def saved_duplicates():
+    """The last comparison as it was made, or None."""
+    try:
+        return json.loads(DUPLICATES.read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def current_duplicates():
+    """The last comparison without copies that have since changed or gone."""
+    found, cleaned = saved_duplicates(), gone()
+    if not found:
+        return {"sets": None}
+    mine = kept()
+    # A copy the person wants to keep is the one to keep. Others they want to keep aren't extra copies.
+    sets = [([c for c in s if clean.is_gone(c["path"], mine)][:1] + [c for c in s if not clean.is_gone(c["path"], mine)]) for s in found["sets"]]
+    sets = [[c for c in s if duplicates.unchanged(c) and known(c["path"]) and not clean.is_gone(c["path"], cleaned)] for s in sets]
+    return found | {"sets": [[c | {"kept": clean.is_gone(c["path"], mine)} for c in s] for s in sets if len(s) > 1]}
+
+
 def gone():
     """Paths cleaned after the scan was made, so the screen doesn't offer them again."""
     return {e["path"].lower() for e in history.read() if e.get("time", 0) > scan["scanned"] and e["result"] in ("deleted", "recycled", "kept")}
+
+
+def kept_list():
+    """Paths the person chose to keep, as they were written in the scan."""
+    try:
+        found = json.loads(KEPT.read_text("utf-8"))
+        return [p for p in found if isinstance(p, str) and p] if isinstance(found, list) else []
+    except (OSError, ValueError, RecursionError):
+        return []
+
+
+def kept():
+    return {p.lower() for p in kept_list()}
+
+
+def keep(paths, on):
+    """Add to the keep list, or take off it."""
+    low = {p.lower() for p in paths}
+    with lock:
+        new = [p for p in kept_list() if p.lower() not in low] + (sorted(set(paths)) if on else [])
+        KEPT.parent.mkdir(exist_ok=True)
+        part = KEPT.with_suffix(".part")
+        part.write_text(json.dumps(new), "utf-8")
+        part.replace(KEPT)  # all or nothing, so a crash can't empty the list
 
 
 def run_clean(items):
@@ -129,41 +254,71 @@ def overview():
     out = {"stage": state["stage"], "error": state["error"], "elapsed": time.time() - state["started"] if state["stage"] else 0, "wiztree": bool(WIZTREE), "scan": None}
     if scan:
         out["scan"] = {k: scan[k] for k in ("root", "capacity", "free", "used", "unlisted", "files", "categories", "advice", "scanned")}
-        cleaned = gone()
-        out["scan"]["advice"] = [a | cleanable(a["path"], cleaned) for a in scan["advice"]]
-        out["scan"]["safe"] = analyze.safe_total([a for a in out["scan"]["advice"] if not a["gone"]])
+        cleaned, mine = gone(), kept_list()
+        out["scan"]["advice"] = [a | cleanable(a["path"], cleaned, {p.lower() for p in mine}) for a in scan["advice"]]
+        out["scan"]["safe"] = analyze.safe_total([a for a in out["scan"]["advice"] if not a["gone"] and not a["hidden"]])
+        out["scan"]["kept"] = [{"path": p, "title": title_of(p), "size": size_of(p)} for p in mine]
         out["scan"]["changed"] = bool(cleaned)
         out["earlier"] = [i for i in scan_ids() if i < int(scan["scanned"])]
-    out["cleaning"] = progress
+    out["cleaning"], out["comparing"] = progress, comparing
     return out
 
 
-def cleanable(path, cleaned):
+def cleanable(path, cleaned, mine):
     method, reason = clean.method_for(rules, path)
-    return {"can": bool(method), "method": method, "why": reason, "gone": clean.is_gone(path, cleaned)}
+    if why := clean.kept_reason(path, mine):
+        method, reason = None, why
+    return {"can": bool(method), "method": method, "why": reason, "gone": clean.is_gone(path, cleaned), "hidden": clean.is_gone(path, mine)}
+
+
+def title_of(path):
+    rule, owner = rules.nearest(path)
+    return rule["title"] if rule and owner == path else analyze.split(path)[1]
+
+
+def size_of(path):
+    """Bytes in the last scan, or None if it wasn't there."""
+    parent, name = analyze.split(path)
+    return next((c[1] for c in scan["children"].get(parent, []) if c[0] == name), None)
+
+
+def installed_apps():
+    """Large apps and games with when they were last opened."""
+    found, cleaned, mine = apps.listing(scan, HOME), gone(), kept()
+    items = [i | cleanable(i["path"], cleaned, mine) for i in found["items"]]
+    for i in items:
+        i["can"] = i["can"] and not i["how"]  # what has an uninstaller should be removed with it
+    return found | {"items": [i for i in items if not i["gone"] and not i["hidden"]]}
+
+
+def past():
+    """The history, with what became of the items that went to the bin."""
+    items = history.read()[:200]
+    now = clean.where_now(items)
+    return {"items": [e | {"now": now.get(e["id"])} for e in items]}
 
 
 def projects():
     """Projects with what can be rebuilt in each, or None for scans made before projects were recorded."""
     if "projects" not in scan:
         return {"items": None}
-    items, cleaned = [], gone()
+    items, cleaned, mine = [], gone(), kept()
     for p in scan["projects"]:
-        whole = cleanable(p["path"], cleaned)
-        if whole["gone"]:
+        whole = cleanable(p["path"], cleaned, mine)
+        if whole["gone"] or whole["hidden"]:
             continue
-        parts = [q | cleanable(q["path"], cleaned) for q in p["parts"]]
+        parts = [q | cleanable(q["path"], cleaned, mine) for q in p["parts"]]
         items.append(p | whole | {"name": analyze.split(p["path"])[1], "size": max(0, p["size"] - sum(q["size"] for q in parts if q["gone"])),
                                   "parts": [q for q in parts if q["can"] and not q["gone"]]})
     return {"items": items}
 
 
 def biggest():
-    items, cleaned = [], gone()
+    items, cleaned, mine = [], gone(), kept()
     for path, size, modified in scan["biggest"]:
         rule, _ = rules.nearest(path)
         items.append({"name": analyze.split(path)[1], "path": path, "size": size, "modified": modified, "folder": False,
-                      "verdict": rule["verdict"] if rule else None, "title": rule["title"] if rule else None, **cleanable(path, cleaned)})
+                      "verdict": rule["verdict"] if rule else None, "title": rule["title"] if rule else None, **cleanable(path, cleaned, mine)})
     return {"items": items}
 
 
@@ -172,18 +327,32 @@ def known(path):
     return path == scan["root"] or any(c[0] == name for c in scan["children"].get(parent, []))
 
 
+def path_list(body):
+    """The paths in a request, or None if it isn't a list of paths."""
+    try:
+        paths = json.loads(body)
+    except (ValueError, RecursionError):
+        return None
+    return paths if isinstance(paths, list) and all(isinstance(p, str) for p in paths) else None
+
+
 class Handler(BaseHTTPRequestHandler):
+    timeout = 60  # a connection that sends nothing is dropped
+
     def log_message(self, *args):
         pass
 
-    def reply(self, code, body, kind="application/json"):
+    def reply(self, code, body, kind="application/json", scripts="'none'"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")  # the address holds the key
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Content-Security-Policy", f"default-src 'none'; connect-src 'self'; script-src {scripts}; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -194,25 +363,49 @@ class Handler(BaseHTTPRequestHandler):
         return not api or secrets.compare_digest(self.headers.get("X-Token", "").encode("utf-8", "replace"), TOKEN.encode())
 
     def body(self):
-        return self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1 << 20)).decode("utf-8", "replace")
+        length = self.headers.get("Content-Length", "")
+        return self.rfile.read(min(int(length), 1 << 20) if length.isascii() and length.isdigit() and len(length) < 10 else 0).decode("utf-8", "replace")
 
     def do_GET(self):
+        self.answer(self.get)
+
+    def do_POST(self):
+        self.answer(self.post)
+
+    def answer(self, handle):
+        try:
+            handle()
+        except (ConnectionError, TimeoutError):
+            pass  # the page went away
+        except Exception as e:  # a dropped connection would look as if the app had stopped
+            self.reply(500, {"error": f"Something went wrong ({type(e).__name__}). Scan again, or restart FreeStorage."})
+
+    def get(self):
         url = urlparse(self.path)
-        if not self.allowed(url.path != "/"):
+        if not self.allowed(url.path not in ("/", "/who")):
             return self.reply(403, {"error": "Not allowed"})
+        if url.path == "/who":
+            return self.reply(200, proof(url.query[:100]).encode(), "text/plain")
         if url.path == "/":
-            return self.reply(200, (HERE / "index.html").read_bytes().replace(b"{{TOKEN}}", TOKEN.encode()), "text/html")
+            if not secrets.compare_digest(parse_qs(url.query).get("key", [""])[0].encode("utf-8", "replace"), TOKEN.encode()):
+                return self.reply(403, b"<!doctype html><title>FreeStorage</title><p>To open FreeStorage, double-click FreeStorage.pyw.", "text/html")
+            nonce = secrets.token_urlsafe(16)
+            return self.reply(200, (HERE / "index.html").read_bytes().replace(b"{{TOKEN}}", TOKEN.encode()).replace(b"{{NONCE}}", nonce.encode()), "text/html", f"'nonce-{nonce}'")
         if url.path == "/api/overview":
             return self.reply(200, overview())
         if scan and url.path == "/api/biggest":
             return self.reply(200, biggest())
+        if scan and url.path == "/api/duplicates":
+            return self.reply(200, current_duplicates())
         if scan and url.path == "/api/projects":
             return self.reply(200, projects())
+        if scan and url.path == "/api/apps":
+            return self.reply(200, installed_apps())
         if scan and url.path == "/api/folder":
             path = parse_qs(url.query).get("path", [scan["root"]])[0]
             if known(path):
-                view, cleaned = analyze.folder_view(scan, rules, path), gone()
-                view["items"] = [i | cleanable(i["path"], cleaned) for i in view["items"]]
+                view, cleaned, mine = analyze.folder_view(scan, rules, path), gone(), kept()
+                view["items"] = [i | cleanable(i["path"], cleaned, mine) for i in view["items"]]
                 return self.reply(200, view)
         if scan and url.path == "/api/changes":
             since = parse_qs(url.query).get("since", [""])[0]
@@ -220,19 +413,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(404, {"error": "That scan is no longer saved."})
             try:
                 return self.reply(200, changes(int(since)))
-            except (OSError, EOFError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError):
                 return self.reply(500, {"error": "That scan couldn't be read. Choose another one."})
         if scan and url.path == "/api/goal":
             need = parse_qs(url.query).get("bytes", [""])[0]
-            if not (need.isascii() and need.isdigit() and 0 < int(need) <= scan["capacity"]):
+            if not (need.isascii() and need.isdigit() and len(need) < 20 and 0 < int(need) <= scan["capacity"]):
                 return self.reply(400, {"error": f"Enter an amount between 1 and {scan['capacity'] >> 30} GB."})
-            cleaned = gone()
-            return self.reply(200, clean.suggest([a | cleanable(a["path"], cleaned) for a in scan["advice"]], int(need)) | {"need": int(need)})
+            cleaned, mine = gone(), kept()
+            pool = [a | cleanable(a["path"], cleaned, mine) for a in scan["advice"]]
+            return self.reply(200, clean.suggest([a for a in pool if not a["hidden"]], int(need)) | {"need": int(need)})
         if url.path == "/api/history":
-            return self.reply(200, {"items": history.read()[:200]})
+            return self.reply(200, past())
         self.reply(404, {"error": "That folder isn't in the last scan."})
 
-    def do_POST(self):
+    def post(self):
+        body = self.body()  # always read it all: Windows throws our answer away if we hang up on unread data
         if not self.allowed(True):
             return self.reply(403, {"error": "Not allowed"})
         if self.path == "/api/scan":
@@ -243,32 +438,49 @@ class Handler(BaseHTTPRequestHandler):
                     state.update(stage="reading", started=time.time(), error=None)
                     threading.Thread(target=run_scan, daemon=True).start()
             return self.reply(200, overview())
+        if self.path == "/api/compare" and scan:
+            with lock:
+                if not state["stage"]:
+                    comparing.update(done=0, total=0, stop=False)
+                    state.update(stage="comparing", started=time.time(), error=None)
+                    threading.Thread(target=run_compare, daemon=True).start()
+            return self.reply(200, overview())
+        if self.path == "/api/compare-stop":
+            comparing["stop"] = True
+            return self.reply(200, overview())
         if self.path == "/api/open" and scan:
-            path = self.body()
-            if known(path) and os.path.exists(path + "\\" if path.endswith(":") else path):
-                # Explorer needs this exact quoting. Windows paths can't contain quotes, and known() only passes scanned paths.
-                subprocess.Popen(f'explorer.exe /select,"{path}"')
+            path = body
+            if known(path) and '"' not in path and os.path.exists(path + "\\" if path.endswith(":") else path):
+                subprocess.Popen(f'"{WINDOWS}\\explorer.exe" /select,"{path}"')  # Explorer needs this exact quoting
                 return self.reply(200, {})
             return self.reply(404, {"error": "That item is no longer there. Scan again to refresh."})
         if self.path == "/api/open-bin":
-            subprocess.Popen(["explorer.exe", "shell:RecycleBinFolder"])
+            subprocess.Popen([WINDOWS + r"\explorer.exe", "shell:RecycleBinFolder"])
             return self.reply(200, {})
+        if self.path == "/api/settings" and body in SETTINGS:
+            subprocess.Popen([WINDOWS + r"\explorer.exe", SETTINGS[body]])
+            return self.reply(200, {})
+        if self.path in ("/api/keep", "/api/unkeep") and scan:
+            paths = path_list(body)
+            if not paths or self.path == "/api/keep" and not all(map(known, paths)):
+                return self.reply(400, {"error": "That item isn't in the last scan."})
+            keep(paths, self.path == "/api/keep")
+            return self.reply(200, overview())
         if self.path == "/api/preview" and scan:
-            try:
-                paths = json.loads(self.body())
-                assert isinstance(paths, list) and all(isinstance(p, str) for p in paths)
-            except (ValueError, AssertionError):
+            paths = path_list(body)
+            if paths is None:
                 return self.reply(400, {"error": "That selection couldn't be read."})
-            result = clean.plan(scan, rules, paths, gone())
+            made_from, mine = scan, kept()  # a scan that finishes while we check must not make this list look new
+            result = clean.plan(made_from, analyze.Rules(HOME), paths, gone(), (saved_duplicates() or {"sets": []})["sets"], mine)
             key = secrets.token_urlsafe(12)
             plans.clear()
-            plans[key] = (scan["scanned"], result["items"])
+            plans[key] = (made_from["scanned"], mine, result["items"])
             return self.reply(200, result | {"id": key})
         if self.path == "/api/clean" and scan:
             # Only runs a list the person has just reviewed, exactly as shown, and only once.
             with lock:
-                made, items = plans.pop(self.body(), (None, None))
-                if not items or made != scan["scanned"]:
+                made, mine, items = plans.pop(body, (None, None, None))
+                if not items or made != scan["scanned"] or mine != kept():
                     return self.reply(409, {"error": "This list is out of date. Review your selection again."})
                 if state["stage"]:
                     return self.reply(409, {"error": "Wait for the current scan or clean-up to finish."})
@@ -327,6 +539,8 @@ def quit_with_window(server, url):
         missing = 0
         while missing < 3 or state["stage"]:  # a page that reloads can lose its title for a moment
             missing = 0 if app_window() else missing + 1
+            if missing >= 3:
+                comparing["stop"] = True  # looking for duplicates changes nothing, so don't finish it
             time.sleep(0.5)
     else:
         message("FreeStorage is open in your browser.\n\nChoose OK when you are done, to quit it.")
@@ -343,14 +557,19 @@ if __name__ == "__main__":
     if not sys.stderr:  # started without a terminal, so show crashes in a message instead
         sys.excepthook = lambda kind, error, trace: message(f"FreeStorage couldn't start.\n\n{kind.__name__}: {error}")
     port = int(os.environ.get("PORT", PORT))
-    url = f"http://127.0.0.1:{port}/"
+    TOKEN = saved_key()
+    url = f"http://127.0.0.1:{port}/?key={TOKEN}"
     show = "--no-window" not in sys.argv
     try:
         server = Server(("127.0.0.1", port), Handler)
-    except OSError:  # already running
-        if show:
+    except OSError:
+        if not is_ours(port):
+            say = f"FreeStorage can't start, because another program uses port {port} or Windows has reserved it. Restart your laptop and try again."
+            message(say) if show else print(say)
+        elif show:
             open_window(url)
-        print(f"FreeStorage is already open at {url}")
+        else:
+            print(f"FreeStorage is already open at {url}")
         sys.exit()
     first = HERE / "data" / "last-scan.json.gz"  # where the first version kept its only scan
     if first.is_file():
@@ -360,7 +579,7 @@ if __name__ == "__main__":
         try:
             scan = load_scan(when)
             break
-        except (OSError, EOFError, ValueError):
+        except (OSError, ValueError):
             print("A saved scan couldn't be read, so it was skipped.")
     print(f"FreeStorage is running at {url}")
     if show:

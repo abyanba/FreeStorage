@@ -3,7 +3,7 @@
 FreeStorage shows what fills your Windows drive, explains what matters and what doesn't, and helps you clean it safely. It runs on your own laptop. Nothing is removed until you choose it, review the list and confirm.
 
 - [Getting started](#getting-started)
-- [Features](#features): [Overview](#overview), [What grew](#what-grew), [Clean up](#clean-up), [Projects](#projects), [Explore](#explore), [History](#history)
+- [Features](#features): [Overview](#overview), [What grew](#what-grew), [Clean up](#clean-up), [Projects](#projects), [Apps](#apps), [Duplicates](#duplicates), [Explore](#explore), [History](#history)
 - [Selecting, filtering and shortcuts](#selecting-filtering-and-shortcuts)
 - [What happens when you clean](#what-happens-when-you-clean)
 - [How your files are protected](#how-your-files-are-protected)
@@ -49,6 +49,8 @@ Compares your latest scan with an older one, to show where your space went.
 - **Since:** choose which older scan to compare with.
 - Changes under 50 MB are left out.
 
+Some things grow without you doing anything. Windows restore points, for example, keep old versions of files that change, so they grow even when no new one is made. The page explains these in the list.
+
 You need at least two scans. Scanning about once a week gives useful comparisons.
 
 ### Clean up
@@ -65,6 +67,8 @@ Everything FreeStorage has advice for, in four groups:
 Open an item to see what it is, what happens if you remove it, how to do it yourself, and when it last changed. Items marked **Do it yourself** can't be cleaned from the app, usually because Windows or another app should do it.
 
 **Free-space goal.** Type how many GB you need, and FreeStorage finds a short list that gets you there. It uses safe items first, then things that can be rebuilt, with recently changed ones last. It never picks your own files. If the goal is out of reach, it says by how much and shows the largest things only you can decide on. After cleaning, **Find more** looks for the rest.
+
+**Never suggest.** Open an item and choose **Never suggest this** to hide it. FreeStorage then stops suggesting it on every page, and won't remove it or any folder that holds it. To undo this, open the **Never suggest** group and choose **Suggest again**. Projects, Apps and Duplicates have the button too.
 
 ### Projects
 
@@ -88,6 +92,27 @@ Finds coding projects in your user folder and groups them by when you last worke
 | Rust | `target` |
 | Unity | `Library` |
 
+### Apps
+
+Lists apps and games of 100 MB or more by when you last opened them, so you can spot the ones you no longer use.
+
+- **Where the dates come from:** Windows' own record of what you open, and Steam for its games.
+- **No record** doesn't mean unused. Windows misses apps that start by themselves, or that another app or a launcher opens. Check before you uninstall.
+- **To remove an app,** open its row for the steps. **Open Installed apps** takes you to the right page in Windows. Games without an uninstaller can be moved to the Recycle Bin.
+- **If Windows isn't recording app launches,** the page says so and shows the date of the last record. Apps you opened after that can look unused.
+- Microsoft Store apps aren't listed, except Xbox games.
+
+### Duplicates
+
+Finds files with identical contents, even when their names differ, and shows how much space the extra copies take.
+
+- **Suggests which copy to keep:** it prefers the original name, outside Downloads, Desktop and archive or backup folders, then the oldest. Open a row to choose another.
+- **Extra copies go to the Recycle Bin**, after the usual review. You are warned if you picked the last copy.
+- **Left out:** coding projects, games, programs, app data and synced folders, because they need their own copies or keep them in sync. Files under 1 MB are also left out.
+- **Check before removing:** if an app or script opens a file from a certain folder, keep that copy.
+
+It uses your latest scan, so scan again first if you have added files. Results are saved until you compare again.
+
 ### Explore
 
 - **Folders:** open folders one level at a time, largest first. The stacked bars show where you are and how big each level is. Each item shows its advice.
@@ -96,7 +121,15 @@ Finds coding projects in your user folder and groups them by when you last worke
 
 ### History
 
-Every item FreeStorage has removed or tried to remove, with its size, the date and what happened. If something wasn't removed, the reason is shown. **Open Recycle Bin** appears once something has been moved there.
+Every item FreeStorage has removed or tried to remove, with its size, the date and what happened. If something wasn't removed, the reason is shown.
+
+Items you moved to the Recycle Bin also show where they are now:
+
+| Shown as | Meaning |
+|---|---|
+| In Recycle Bin | You can still restore it. **Open Recycle Bin** takes you there. |
+| Back in its place | It is in its old place again. |
+| No longer in the bin | The bin was emptied, or it was moved somewhere else. |
 
 ## Selecting, filtering and shortcuts
 
@@ -112,7 +145,7 @@ Every item FreeStorage has removed or tried to remove, with its size, the date a
 | / | Go to the filter |
 | Enter | Review what you selected |
 | Backspace | Go up one folder in Explore |
-| 1 to 6 | Switch page |
+| 1 to 8 | Switch page |
 | ? | Show the shortcuts |
 
 On Projects, Select all, Ctrl + A and shift-clicking project rows select only rebuildable parts, never whole projects.
@@ -136,13 +169,15 @@ Items in the Recycle Bin still take up space until you empty it.
 ## How your files are protected
 
 - **Protected places:** Windows, installed programs, app settings, hidden folders such as `.ssh`, and FreeStorage itself can't be cleaned. The only exceptions are the known caches listed above.
-- **OneDrive:** your own files there can't be removed from the app, because that would delete them from the cloud and your other devices too. Rebuildable project folders in OneDrive can be cleaned.
+- **Synced folders:** your own files in OneDrive, Dropbox, Google Drive, iCloud or Nextcloud can't be removed from the app, because that would delete them from the cloud and your other devices too. Rebuildable project folders there can be cleaned. Dropbox and the others are recognised by their usual folder names.
 - **Recycle Bin limits:** Windows permanently deletes things that are too big for the bin or have very long paths inside. FreeStorage refuses those, and checks that each item really reached the bin.
 - **Apps in use:** a folder is skipped if a file in it is open, so it is never half deleted.
 - **Links:** links to other folders are never followed.
-- **Reviewed lists only:** the app removes exactly the list you confirmed, once.
+- **Reviewed lists only:** the app removes exactly the list you confirmed, once. Each item is checked again just before it is removed, and left alone if it changed in a way that matters.
+- **Your own keep list:** anything you marked **Never suggest this** is refused, even if you select it or a folder that holds it.
 - **A record first:** each item is written to History before it is touched, so even a crash leaves a trace.
-- **Private:** the app is only reachable from your own laptop, and your scan results stay in the `data` folder. It sends nothing online itself.
+- **Downloaded projects:** a project's Git settings can make Git start other programs. FreeStorage only asks Git about projects whose settings can't do that, and tells you when it didn't check one.
+- **Private:** the page only opens with a key that is stored in `data` and readable only by your Windows account, so websites and other accounts on the laptop can't use it. Your scan results stay in `data`. FreeStorage sends nothing online itself.
 
 ## Limits
 
@@ -161,8 +196,11 @@ Items in the Recycle Bin still take up space until you empty it.
 | "WizTree isn't installed" | Install WizTree in its default folder, then restart FreeStorage. |
 | "The scan needs permission to read the drive" | Scan again and choose Yes when Windows asks. |
 | "WizTree closed without finishing the scan" | Close any open WizTree window, then scan again. |
-| "FreeStorage has stopped" | Double-click `FreeStorage.pyw` again. |
-| "FreeStorage was restarted" | Reload the page. |
+| "FreeStorage isn't answering" | Wait a moment. If it stays, close the window and double-click `FreeStorage.pyw` again. |
+| "This window is out of date" or "To open FreeStorage, double-click FreeStorage.pyw" | Close it and double-click `FreeStorage.pyw`. The address only works with its key. |
+| "Another program uses port 8777" | Restart your laptop and try again. |
+| "It changed after you reviewed it" | Review the item again. |
+| "Your new scan is ready to use, but it couldn't be saved" | The drive is full. Free up space, then scan again to keep the scan. |
 | Projects asks you to scan again | Your last scan is from an older version. Scan once more. |
 | "An app is using it" | Close the app that uses the folder, then try again. |
 | A path is too long for the Recycle Bin | For a project, clean its rebuildable parts, scan again, then recycle the rest. |
@@ -176,13 +214,16 @@ Python standard library and one HTML page. There is no build step and nothing to
 | `FreeStorage.pyw` | Starts the app without a terminal |
 | `app.py` | Local server, app window, scanning and saved scans |
 | `analyze.py` | Turns a WizTree export into categories, advice, projects and comparisons. Never changes files. |
+| `duplicates.py` | Finds identical files. Never changes files. |
+| `apps.py` | Finds large apps and when they were last opened. Never changes anything. |
 | `clean.py` | Decides what may be cleaned, and cleans it. All code that removes your files is here. |
 | `rules.py` | What FreeStorage knows about folders |
 | `index.html` | The whole interface |
-| `test_analyze.py`, `test_clean.py` | Checks for the logic and for cleaning |
-| `data/` | Saved scans and history. Delete it to start fresh; this also erases your history. |
+| `test_analyze.py`, `test_clean.py`, `test_duplicates.py` | Checks for the logic, cleaning and duplicates |
+| `test_properties.py` | Rules that must always hold, tried on many random cases |
+| `data/` | Saved scans, duplicates, history, your Never suggest list and the key that opens the page. Delete it to start fresh; this also erases your history and that list. |
 
-**Run without opening a window.** The default port is 8777; set the `PORT` environment variable to change it.
+**Run without opening a window.** The default port is 8777; set the `PORT` environment variable to change it. Open the address it prints.
 
 ```powershell
 python app.py --no-window
@@ -198,7 +239,34 @@ python test_analyze.py
 python test_clean.py
 ```
 
+```powershell
+python test_duplicates.py
+```
+
+```powershell
+python test_properties.py
+```
+
+`test_properties.py` covers every bug and security problem found so far. It takes about 20 seconds and prints a seed; add `--seed` and that number to repeat a failure, or a rule's name to run only that one. Keep the project outside `AppData`, where FreeStorage never deletes project folders. The page is tested in Microsoft Edge, and skipped without it.
+
 Add `--recycle` to `test_clean.py` to also send one small file to the real Recycle Bin, or `--commands` to test the pip, uv, npm, Go and Dart commands (all five must be installed).
+
+**States the app moves through.** Most of the bugs came from steps happening in an unexpected order, so check these when you change something:
+
+| What | States |
+|---|---|
+| App | Idle, then reading and sorting, comparing, or cleaning, then idle. Only one at a time. |
+| Reviewed list | Reviewed, then used once. A newer review, a newer scan or a change to the Never suggest list cancels it. |
+| History entry | Interrupted, then recycled, deleted, kept or failed. After a crash it stays interrupted. |
+| Item on screen | Present, then gone, then present again if a new scan finds it. |
+| Duplicate search | Running, then finished or asked to stop, then stopped |
+| Window | Opening, open, then missing three times in a row. The app then waits for its work and quits. |
+| Port | Free, used by FreeStorage, or used by another program |
+| Page | Which page was opened last, whether it is waiting for work, which dialog is open, what is selected |
+| Saved scan | Unfinished (`.part`), saved, then removed when it is old. A damaged one is skipped. |
+| Folder being deleted | Renamed, then gone. If a file in it is in use, it isn't touched. |
+| Item being recycled | Sent, then found in the bin or reported as deleted for good. Later: in the bin, back in its place, or gone from the bin. |
+| Folder rules | Remembered for one scan, but worked out again for each review and each removal |
 
 **Add advice for a folder.** Add a line to `RULES` in `rules.py`; the format is explained at the top of that file. A rule only gives advice. To let the app clean the folder too, add the same path to `CLEAN` with a method:
 
