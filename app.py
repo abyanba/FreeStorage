@@ -272,6 +272,8 @@ def overview():
            "config": config, "options": {k: {"default": d, "values": v} for k, (d, v) in settings.OPTIONS.items()}}
     if scan:
         out["scan"] = {k: scan[k] for k in ("root", "capacity", "free", "used", "unlisted", "files", "categories", "advice", "scanned")}
+        # A group is one category's share of a folder, so its whole size goes along to explain the difference.
+        out["scan"]["categories"] = [c | {"groups": [group_row(*g[:3]) for g in c["groups"]]} for c in scan["categories"]]
         cleaned, mine = gone(), kept_list()
         out["scan"]["advice"] = [a | cleanable(a["path"], cleaned, {p.lower() for p in mine}) for a in scan["advice"]]
         out["scan"]["safe"] = analyze.safe_total([a for a in out["scan"]["advice"] if not a["gone"] and not a["hidden"]])
@@ -295,6 +297,15 @@ def title_of(path):
     return rule["title"] if rule and owner == path else analyze.split(path)[1]
 
 
+def group_row(path, size, title):
+    """A row of Overview: [path, this category's share of it, title, whole size]. Loose files that are nearly all one file go by that file's name."""
+    if title == "Files in " + analyze.split(path)[1]:
+        loose = [c for c in scan["children"].get(path, []) if not c[2]]  # largest first
+        if loose and loose[0][1] >= 0.95 * size and sum(c[1] for c in loose) <= size:  # more would mean that some count as another category
+            return [f"{path}\\{loose[0][0]}", loose[0][1], loose[0][0], loose[0][1]]
+    return [path, size, title, size_of(path) or size]
+
+
 def size_of(path):
     """Bytes in the last scan, or None if it wasn't there."""
     parent, name = analyze.split(path)
@@ -306,15 +317,17 @@ def installed_apps():
     found, cleaned, mine = apps.listing(scan, HOME, least=config["apps_min"] << 20), gone(), kept()
     items = [i | cleanable(i["path"], cleaned, mine) for i in found["items"]]
     for i in items:
+        i["whole"] = size_of(i["path"]) or i["size"]  # with the games and apps inside it that are listed on their own
         i["can"] = i["can"] and not i["how"]  # what has an uninstaller should be removed with it
     return found | {"items": [i for i in items if not i["gone"] and not i["hidden"]]}
 
 
 def past():
     """The history, with what became of the items that went to the bin."""
-    items = history.read()[:200]
+    everything = history.read()
+    items = everything[:200]
     now = clean.where_now(items)
-    return {"items": [e | {"now": now.get(e["id"])} for e in items]}
+    return {"items": [e | {"now": now.get(e["id"])} for e in items], "total": len(everything), "freed": sum(e.get("freed") or 0 for e in everything)}
 
 
 def projects():

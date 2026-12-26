@@ -476,6 +476,10 @@ def history_survives_crashes(r, box):
         assert got == later[::-1], (got, bytes(raw[-60:]))
         app.history, app.scan = h, {"scanned": 0}
         app.gone()
+    lines = [{"id": str(i), "path": f"p{i}", "title": "t", "time": i, "result": "deleted", "freed": r.randint(0, 99)} for i in range(r.choice([3, 450]))]
+    h.file.write_text("\n".join(map(json.dumps, lines)), "utf-8")
+    past = app.past()  # the page lists the latest, but the total counts everything
+    assert (past["total"], past["freed"]) == (len(lines), sum(l["freed"] for l in lines)) and [i["path"] for i in past["items"]] == [l["path"] for l in lines[::-1][:200]], past["total"]
 
 
 def damaged_scans_are_skipped(r, box):
@@ -916,6 +920,7 @@ addEventListener("load", async () => { try {
       check(app.innerText.includes("data-hacked") || p === "#overview" || p === "#grew" || v, "test: no hostile name on " + p);
       check(!document.querySelector("[data-hacked], img, main svg:not(.i)"), "a name became part of the page on " + p);
       if (p === "#overview") { view.cat = data.scan.categories[0].id; await render(true); }
+      if (p === "#overview") check([...app.querySelectorAll(".where .row")].every(e => e.querySelector("small")?.textContent === "of " + size(5 * 2 ** 20)), "Overview hides that a folder holds more");
       const real = p === "#apps" ? [] : [...app.querySelectorAll(".name + .path[data-tip]")].filter(e => e.dataset.tip.includes("\\"));  // apps go by the name Windows gives them
       check(real.every(e => e.previousElementSibling.textContent === base(e.dataset.tip)), "not the real name on " + p + " " + v);
       if (p === "#clean" && v !== "hidden") check([...app.querySelectorAll(".pick .name")].map(e => e.textContent).join() === groups(v).map(g => names(g.items)).join(), "not the real names in " + v);
@@ -937,7 +942,10 @@ addEventListener("load", async () => { try {
     const shown = [...document.querySelectorAll(".item:not(.head) .name")].map(n => n.textContent.trim()), names = (await folder(p)).items.map(i => i.name.trim());
     check(shown.length && shown.sort().join() === names.sort().join(), "Explore shows the wrong names in " + p + ": " + shown);
   }
-  $("#keys").click(); check(dlg.open && dlg.innerText.includes("Shortcuts"), "the shortcuts button does nothing"); dlg.close();
+  $("#keys").click(); check(dlg.open && dlg.innerText.includes("Shortcuts"), "the shortcuts button does nothing"); check(dlg.closedBy === "any", "a click outside doesn't close Shortcuts");
+  toast("over the window"); check($("#toast").matches(":popover-open"), "a message hides behind an open window"); dlg.close();
+  await review(); check(dlg.closedBy === "closerequest", "a click outside closes the review"); dlg.close();
+  for (const p of ["#explore", "#files", "#clean", "#history"]) { location.hash = p; await wait(300); data.error = "It failed"; await render(true); check(app.querySelector(".error")?.textContent === "It failed", "a failed scan is silent on " + p); data.error = null; }
   location.hash = "#files"; await wait(400);
   check([...document.querySelectorAll(".item:not(.head) .name")].every(n => n.firstChild.textContent.trim() === base(n.querySelector(".path").dataset.tip).trim()), "Largest files shows a wrong name");
   location.hash = "#settings"; await wait(400);
@@ -1038,6 +1046,15 @@ def everything_keeps_its_own_details(r, box):
         old = app.scan | {"scanned": 100 + case, "used": 0, "children": {p: [[c[0], c[1] // 2, *c[2:]] for c in l] for p, l in children.items()}}
         app.save_scan(old)
         get = lambda path: json.loads(call(port, "GET", path)[1])
+        app.scan["categories"] = [{"id": "media", "size": 1, "groups": [[f"{p}\\{c[0]}", r.randint(1, c[1]), "x"] for p, l in children.items() for c in l]}]
+        for path, part, _, whole in get("/api/overview")["scan"]["categories"][0]["groups"]:  # Overview tells the same size as the folder itself
+            up, name = A.split(path)
+            assert whole == next(i["size"] for i in get("/api/folder?path=" + quote(up))["items"] if i["name"] == name) >= part, path
+        for p, l in children.items():  # loose files that are really one file go by its name, with its own size
+            loose, title = [c for c in l if not c[2]], "Files in " + A.split(p)[1]
+            for share, named in ((sum(c[1] for c in loose), len(loose) == 1), (9999 * MB, False), (MB // 2, False)):
+                got = app.group_row(p, share, title)
+                assert got == ([f"{p}\\{loose[0][0]}", loose[0][1], loose[0][0], loose[0][1]] if named else [p, share, title, app.size_of(p) or share]), got
         for p in children:
             for want, got in zip(A.folder_view(app.scan, app.rules, p)["items"], get("/api/folder?path=" + quote(p))["items"], strict=True):
                 assert want.items() <= got.items(), (want, got)

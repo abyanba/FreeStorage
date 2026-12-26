@@ -64,6 +64,7 @@ button.row:hover, summary:hover, .item:hover { background: var(--hover); }
 .meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
 .meter i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--bar); }
 .where .row { grid-template-columns: minmax(0, 1fr) 180px 80px; padding: 7px 10px; margin: 0 -10px; width: calc(100% + 20px); border: 0; border-radius: 6px; }
+.where p { margin: -4px 0 8px; font-size: 13px; } .num small { display: block; font-size: 13px; color: var(--muted); }
 .where .row:hover { background: var(--track); }
 .right { text-align: right; }
 
@@ -202,7 +203,8 @@ kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-rad
 .sweep { height: 44px; border-radius: 4px; background: var(--track); margin: 28px 0 8px; overflow: hidden; }
 .sweep i { display: block; width: 22%; height: 100%; background: var(--bar); border-radius: 4px; animation: sweep 2.2s ease-in-out infinite alternate; }
 @keyframes sweep { to { transform: translateX(355%); } }
-#tip { position: fixed; z-index: 9; pointer-events: none; background: var(--ink); color: var(--plane); padding: 6px 10px; border-radius: 6px; font-size: 13px; max-width: 320px; overflow-wrap: anywhere; }
+#tip, #toast { inset: auto; margin: 0; border: 0; }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--plane); padding: 6px 10px; border-radius: 6px; font-size: 13px; max-width: 320px; overflow-wrap: anywhere; }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--plane); padding: 10px 16px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .sweep i { animation: none; width: 100%; opacity: .5; } }
 #rescan { white-space: nowrap; }
@@ -250,7 +252,7 @@ kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-rad
 </div></header>
 <main class="wrap" id="app" tabindex="-1" style="outline:0"></main>
 <dialog id="dlg" aria-labelledby="dt"></dialog>
-<div id="tip" hidden></div><div id="toast" role="status" hidden></div>
+<div id="tip" popover="manual"></div><div id="toast" role="status" popover="manual"></div>
 <script nonce="{{NONCE}}">
 const TOKEN = "{{TOKEN}}", $ = s => document.querySelector(s), app = $("#app");
 const CATS = { windows: "Windows", apps: "Apps", games: "Games", dev: "Developer tools", cache: "Caches and temp", media: "Photos and media", docs: "Documents", other: "Other" };
@@ -287,7 +289,8 @@ async function api(path, opts = {}) {
   if (!r.ok) throw Error(j.error);
   return j;
 }
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 5000); }
+const float = (el, on) => { el.togglePopover(false); if (on) el.togglePopover(true); };  // shown again each time, so it is above a window that opened later
+function toast(msg) { const t = $("#toast"); t.textContent = msg; float(t, true); clearTimeout(toast.t); toast.t = setTimeout(() => float(t, false), 5000); }
 const folder = async p => cache[p] ??= await api("folder?path=" + encodeURIComponent(p));
 
 // Pages wait for their data. If another page was opened meanwhile, the slow one must not draw over it.
@@ -321,12 +324,12 @@ const errorLine = () => data.error ? `<p class="error" role="alert">${icon("aler
 
 function overview() {
   const s = data.scan, cats = s.categories.map(c => c.id === "other" ? { ...c, size: c.size + s.unlisted } : c);
-  const open = cats.find(c => c.id === view.cat);
+  const open = cats.find(c => c.id === view.cat), top = open?.groups.slice(0, 10);
   app.innerHTML = `${errorLine()}<h1>${size(s.free)} free of ${size(s.capacity)}</h1>${data.earlier.length ? `<p class="muted" style="margin-top:10px"><a class="link" href="#grew">See what grew</a> since your previous scan.</p>` : ""}
     <div class="drive ${open ? "dim" : ""}">${cats.map(c => `<button data-cat="${c.id}" class="${open === c ? "on" : ""}" style="flex:${c.size} 0 0;background:var(--${c.id})" aria-label="${CATS[c.id]}, ${size(c.size)}" data-tip="${CATS[c.id]}: ${size(c.size)}, ${pct(c.size, s.capacity)} of the drive"></button>`).join("")}
       <div class="free" style="flex:${s.free} 0 0" data-tip="Free: ${size(s.free)}, ${pct(s.free, s.capacity)} of the drive">Free</div></div>
     <div class="legend">${cats.map(c => `<button data-cat="${c.id}" aria-expanded="${open === c}"><span class="sw" style="background:var(--${c.id})"></span><span>${CATS[c.id]}</span><span class="num muted">${size(c.size)}</span></button>`).join("")}</div>
-    ${open ? `<section class="where"><h3>Largest in ${CATS[open.id]}</h3>${open.groups.slice(0, 10).map(([p, n, title]) => `<button class="row" data-go="${esc(p)}"><span><span class="name" style="display:block">${esc(base(p))}</span><span class="path" style="display:block" data-tip="${esc(p)}">${esc(called(title, p) + p)}</span></span><span class="meter"><i style="width:${100 * n / open.groups[0][1]}%;background:var(--${open.id})"></i></span><span class="num right">${size(n)}</span></button>`).join("")}</section>` : ""}
+    ${open ? `<section class="where"><h3>Largest in ${CATS[open.id]}</h3>${top.some(([, n, , whole]) => size(n) !== size(whole)) ? `<p class="muted">The top size is only what counts as ${CATS[open.id]}. The one below it is the whole folder.</p>` : ""}${top.map(([p, n, title, whole]) => `<button class="row" data-go="${esc(p)}"><span><span class="name" style="display:block">${esc(base(p))}</span><span class="path" style="display:block" data-tip="${esc(p)}">${esc((title === "Files in " + base(p) ? "Only the files directly in it, not its folders. " : called(title, p)) + p)}</span></span><span class="meter"><i style="width:${100 * n / open.groups[0][1]}%;background:var(--${open.id})"></i></span><span class="num right">${size(n)}${size(n) === size(whole) ? "" : `<small>of ${size(whole)}</small>`}</span></button>`).join("")}</section>` : ""}
     <section class="advice"><div class="top"><div><h2>${size(s.safe)} is safe to clean</h2><p class="muted" style="margin-top:6px">These take the most space. Nothing is removed until you choose it and confirm.</p></div><button class="btn" data-href="#clean">Choose what to clean</button></div>
       <div class="panel">${groups("safe").slice(0, 5).map(g => `<button class="row" style="grid-template-columns:18px minmax(0,1fr) auto" data-href="#clean">${icon("safe", "v-safe")}<span><span class="name" style="display:block">${esc(names(g.items))}</span><span class="path" style="display:block">${esc(called(g.title, g.path) + g.what)}</span></span><span class="num">${size(g.size)}</span></button>`).join("") || `<p class="row muted">Nothing to clean right now.</p>`}</div></section>`;
 }
@@ -344,9 +347,9 @@ const keptList = list => `<p class="muted" style="margin-top:14px">You chose to 
     ${tools()}<div class="panel kept">${[...list].sort((a, b) => (b.size || 0) - (a.size || 0)).map(i => `<div class="row">${icon("hide", "muted")}<span><span class="name" style="display:block">${esc(base(i.path))}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(called(i.title, i.path) + i.path)}</span></span><span class="num right">${i.size ? size(i.size) : ""}</span><button class="btn quiet" data-unkeep="${esc(JSON.stringify([i.path]))}" aria-label="Suggest ${esc(base(i.path))} again">Suggest again</button></div>`).join("")}</div>`;
 const keepBtn = (paths, text = "Never suggest this") => `<button class="btn quiet" data-keep="${esc(JSON.stringify(paths))}">${icon("hide")}${text}</button>`;
 async function historyPage() {
-  const { items: log } = await now(api("history")), freed = log.reduce((n, e) => n + e.freed, 0), moved = log.some(e => e.now === "bin");
+  const { items: log, total, freed } = await now(api("history")), moved = log.some(e => e.now === "bin");
   app.innerHTML = `${errorLine()}<div class="top"><h1>History</h1>${moved ? `<button class="btn quiet" data-bin>${icon("trash")}Open Recycle Bin</button>` : ""}</div>
-    <p class="muted" style="margin-top:10px">${log.length ? `Everything FreeStorage has removed on this laptop, newest first. ${freed ? `${size(freed)} freed so far.` : ""}` : "Everything FreeStorage removes is listed here."}</p>
+    <p class="muted" style="margin-top:10px">${log.length ? `Everything FreeStorage has removed on this laptop, newest first. ${freed ? `${size(freed)} freed so far.` : ""}${total > log.length ? ` Showing the latest ${log.length} of ${total.toLocaleString()}.` : ""}` : "Everything FreeStorage removes is listed here."}</p>
     ${log.length ? tools() : ""}<div class="panel hist">${log.map(logRow).join("") || `<p class="row muted">Nothing removed yet.</p>`}</div>`;
 }
 const least = key => size(data.config[key] * 2 ** 20).replace(".0", "");
@@ -379,9 +382,9 @@ async function appsPage() {
   const date = t => new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
   const by = [...AGES.map(([title, from], n) => [title, items.filter(i => i.used && days(i) >= from && (!n || days(i) < AGES[n - 1][1]))]), ["No record", items.filter(i => !i.used)]];
   const old = items.filter(i => i.used && isOld(days(i)));
-  const row = i => `<div class="app"><details><summary>${icon(i.game ? "game" : "window", "muted")}<span><span class="name" style="display:block">${esc(i.name)}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(i.path)}</span></span><span class="opt num muted">${i.used ? date(i.used) : ""}</span><span class="num right">${size(i.size)}</span>${icon("chev", "chev")}</summary>
-    <div class="body"><dl><dt>Last opened</dt><dd>${i.used ? date(i.used) : "Windows has no record. Check that you don't use it before you remove it."}</dd><dt>To remove it</dt><dd>${esc(i.how || "This has no uninstaller. Copy any saves kept inside it first.")}</dd></dl>
-      ${i.can ? `<label class="choice"><input type="checkbox" data-row="whole" data-pick="${esc(JSON.stringify([[i.path, i.size]]))}"><span>${toBin(i) ? "Move the folder to the Recycle Bin" : "Delete the folder for good"}, ${size(i.size)}</span></label>` : i.how ? "" : `<p class="muted" style="margin-top:14px">It can't be moved from here. ${esc(i.why || "")}</p>`}
+  const row = i => `<div class="app"><details><summary>${icon(i.game ? "game" : "window", "muted")}<span><span class="name" style="display:block">${esc(i.name)}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(i.path)}</span></span><span class="opt num muted">${i.used ? date(i.used) : ""}</span><span class="num right">${size(i.size)}${size(i.size) === size(i.whole) ? "" : `<small>of ${size(i.whole)}</small>`}</span>${icon("chev", "chev")}</summary>
+    <div class="body"><dl><dt>Last opened</dt><dd>${i.used ? date(i.used) : "Windows has no record. Check that you don't use it before you remove it."}</dd>${size(i.size) === size(i.whole) ? "" : `<dt>Size</dt><dd>${size(i.size)} without the apps and games inside it that are listed separately. The whole folder is ${size(i.whole)}.</dd>`}<dt>To remove it</dt><dd>${esc(i.how || "This has no uninstaller. Copy any saves kept inside it first.")}</dd></dl>
+      ${i.can ? `<label class="choice"><input type="checkbox" data-row="whole" data-pick="${esc(JSON.stringify([[i.path, i.whole]]))}"><span>${toBin(i) ? "Move the folder to the Recycle Bin" : "Delete the folder for good"}, ${size(i.whole)}</span></label>` : i.how ? "" : `<p class="muted" style="margin-top:14px">It can't be moved from here. ${esc(i.why || "")}</p>`}
       <div class="acts">${i.how?.startsWith("Settings") ? `<button class="btn quiet" data-settings="apps">${icon("window")}Open Installed apps</button>` : ""}<button class="btn quiet" data-go="${esc(i.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(i.path)}">${icon("open")}Show in File Explorer</button>${keepBtn([i.path])}</div></div></details></div>`;
   app.innerHTML = `${errorLine()}<h1>${old.length ? `${size(sum(old))} in apps you may not use anymore` : "Apps and games"}</h1>
     <p class="muted" style="margin-top:10px;max-width:80ch">Dates come from Windows and Steam. They miss apps that start by themselves or that another app opens, such as a launcher, so check before you uninstall. Microsoft Store apps and anything under ${least("apps_min")} aren't listed.</p>
@@ -507,7 +510,7 @@ async function explore(path) {
     return big.map(i => `<${next ? "span" : "button"} class="${i.path === next ? "on" : i.folder ? "" : "hole"}" style="flex:${i.size} 0 0" ${next ? "" : i.folder ? `data-go="${esc(i.path)}" aria-label="${esc(i.name)}, ${size(i.size)}"` : `data-open="${esc(i.path)}" aria-label="Show ${esc(i.name)} in File Explorer"`} data-tip="${esc(i.name)}: ${size(i.size)}"></${next ? "span" : "button"}>`).join("") + (rest > 0 ? `<span class="hole" style="flex:${rest} 0 0" data-tip="Smaller items: ${size(rest)}"></span>` : "");
   };
   const r = f.rule;
-  app.innerHTML = `<div class="top"><h1>${esc(label(f.path))}</h1>${modes(0)}</div>
+  app.innerHTML = `${errorLine()}<div class="top"><h1>${esc(label(f.path))}</h1>${modes(0)}</div>
     <div class="strata">${layers.map((l, n) => `<div class="layer"><button data-go="${esc(l.path)}"><span class="name">${esc(label(l.path))}</span><span class="num">${size(l.size)}</span></button><div class="strip">${strip(l, chain[n + 1])}</div></div>`).join("")}</div>
     ${r ? `<div class="about"><span class="v-${r.verdict}">${icon(r.verdict)}</span><p><strong>${VERDICTS[r.verdict][0]}.</strong> ${r.own ? "" : `Part of ${esc(r.title)}. `}${esc(r.what)} <span class="muted">If you remove it: ${esc(r.effect)}</span></p></div>` : ""}
     ${changed()}${tools()}${table(sorted(f.items).slice(0, 200), f.items[0]?.size || 1)}
@@ -515,7 +518,7 @@ async function explore(path) {
 }
 async function files() {
   const { items } = await now(api("biggest"));
-  app.innerHTML = `<div class="top"><h1>Largest files</h1>${modes(1)}</div>${tools()}${table(sorted(items), items[0]?.size || 1, true)}`;
+  app.innerHTML = `${errorLine()}<div class="top"><h1>Largest files</h1>${modes(1)}</div>${tools()}${table(sorted(items), items[0]?.size || 1, true)}`;
 }
 
 async function grewPage() {
@@ -617,6 +620,7 @@ const PAGES = ["#overview", "#grew", "#clean", "#projects", "#apps", "#duplicate
 function shortcuts() {
   const line = (keys, text) => `<li><span>${text}</span><span>${keys.map(k => `<kbd>${k}</kbd>`).join(" ")}</span></li>`;
   show(`<h2 id="dt">Shortcuts</h2>`, `<ul>${line(["Shift", "Click"], "Select everything between two rows")}${line(["Ctrl", "A"], "Select all rows in the list")}${line(["Esc"], "Clear the filter, then the selection")}${line(["/"], "Filter the list")}${line(["Enter"], "Review what you selected")}${line(["Backspace"], "Go up one folder in Explore")}${line(["1", "to", "9"], "Switch page")}${line(["?"], "Show this list")}</ul>`, `<button class="btn" data-close>Done</button>`);
+  dlg.closedBy = "any";  // nothing to lose here, so a click outside closes it too
 }
 document.addEventListener("keydown", e => {
   if (dlg.open || !data?.scan || data.stage || e.altKey || e.metaKey) return;
@@ -639,7 +643,7 @@ document.addEventListener("keydown", e => {
 });
 const dlg = $("#dlg");
 dlg.addEventListener("cancel", e => { if (data.stage === "cleaning") e.preventDefault(); });
-function show(head, body, foot) { dlg.innerHTML = `<div class="dhead">${head}</div><div class="dbody">${body}</div>${foot ? `<div class="dfoot">${foot}</div>` : ""}`; if (!dlg.open) dlg.showModal(); }
+function show(head, body, foot) { float($("#tip"), false); dlg.closedBy = "closerequest"; dlg.innerHTML = `<div class="dhead">${head}</div><div class="dbody">${body}</div>${foot ? `<div class="dfoot">${foot}</div>` : ""}`; if (!dlg.open) dlg.showModal(); }
 async function startReview() {
   if (startReview.busy) return;
   startReview.busy = true;
@@ -676,7 +680,7 @@ setInterval(stamp, 60000);
 async function render(keepScroll) {
   turn++;
   const hash = location.hash.slice(1), [page, arg] = [hash.split("=")[0] || "overview", hash.includes("=") ? decodeURIComponent(hash.slice(hash.indexOf("=") + 1)) : null];
-  $("#tip").hidden = true;
+  float($("#tip"), false);
   if (data.stage === "cleaning") cleaning();
   const busy = data.stage && data.stage !== "cleaning";
   $("#rescan").hidden = !!data.stage || !data.scan;
@@ -744,14 +748,15 @@ const tip = e => {
   const cut = e.target.closest?.(".name, .path"), short = cut && cut.scrollWidth > cut.clientWidth && !cut.dataset.tip;  // shortened text shows itself in full
   const el = short ? cut : e.target.closest?.("[data-tip]"), t = $("#tip");
   t.textContent = short ? el.textContent : el?.dataset.tip || "";
-  if (t.hidden = !t.textContent) return;
+  float(t, !!t.textContent);
+  if (!t.textContent) return;
   const r = el.getBoundingClientRect(), x = e.clientX ?? r.left + r.width / 2, y = e.type === "focusin" ? r.bottom : e.clientY + 14;
   t.style.left = Math.max(8, Math.min(x + 8, innerWidth - t.offsetWidth - 8)) + "px";
   t.style.top = (y + t.offsetHeight + 8 > innerHeight ? y - t.offsetHeight - 24 : y + 4) + "px";
 };
 document.addEventListener("mousemove", tip);
 document.addEventListener("focusin", e => e.target.matches(":focus-visible") && tip(e));
-document.addEventListener("focusout", () => $("#tip").hidden = true);
+document.addEventListener("focusout", () => float($("#tip"), false));
 addEventListener("hashchange", () => { view.find = ""; anchor = null; if (data) render(); });
 refresh();
 </script>

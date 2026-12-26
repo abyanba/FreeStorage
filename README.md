@@ -40,7 +40,9 @@ Files and folders are always shown by their real names, such as `Temp`. The line
 ### Overview
 
 - **Free space:** how much of the drive is free.
-- **Drive bar:** used space in eight categories: Windows, Apps, Games, Developer tools, Caches and temp, Photos and media, Documents, and Other. Click one to see its largest folders.
+- **Drive bar:** used space in eight categories: Windows, Apps, Games, Developer tools, Caches and temp, Photos and media, Documents, and Other. Click one to see its largest folders and files.
+  - **Two sizes:** a folder can hold more than one category. "5.3 GB of 18.6 GB" means that 5.3 GB of the folder counts here, and the whole folder is 18.6 GB.
+  - **Very large folders** are split into the folders inside them. Files directly in such a folder get a row of their own: the file's name if it is really one file, or else "Only the files directly in it".
 - **Safe to clean:** the total, with the five largest items.
 
 ### What grew
@@ -103,6 +105,7 @@ Lists apps and games of 100 MB or more (you can change this in [Settings](#setti
 - **No record** doesn't mean unused. Windows misses apps that start by themselves, or that another app or a launcher opens. Check before you uninstall.
 - **To remove an app,** open its row for the steps. **Open Installed apps** takes you to the right page in Windows. Games without an uninstaller can be moved to the Recycle Bin.
 - **If Windows isn't recording app launches,** the page says so and shows the date of the last record. Apps you opened after that can look unused.
+- **Two sizes:** a launcher such as Steam shows its own size first, without the games listed separately, and then its whole folder.
 - Microsoft Store apps aren't listed, except Xbox games.
 
 ### Duplicates
@@ -178,7 +181,7 @@ The Recycle Bin itself can only be emptied. The review and the [protections](#ho
 | Enter | Review what you selected |
 | Backspace | Go up one folder in Explore |
 | 1 to 9 | Switch page |
-| ? | Show the shortcuts. The keyboard button beside Settings does the same. |
+| ? | Show the shortcuts. The keyboard button beside Settings does the same. Click outside the list to close it. |
 
 On Projects, Select all, Ctrl + A and shift-clicking project rows select only rebuildable parts, never whole projects.
 
