@@ -125,7 +125,7 @@ def find_projects(repos, marked, rules):
     return found, repos
 
 
-def analyze(csv_path, home):
+def analyze(csv_path, home, look=WORTH_A_LOOK, keep_days=1):
     rules = Rules(home)
     folders, repos, drive = {}, set(), {}
     marked, born, commits, inside_home = set(), {}, {}, home + "\\"
@@ -200,9 +200,9 @@ def analyze(csv_path, home):
 
     totals, groups = defaultdict(int), defaultdict(int)
     children, biggest, counted = defaultdict(list), [], 0
-    # Cleaning keeps files from the last day in these folders, so they must not count as space to win.
+    # Cleaning keeps new files in these folders, so they must not count as space to win.
     keeps_new = {p: 0 for p in folders if (rule := rules.own(p)) and CLEAN.get(rule["pattern"]) == "old"}
-    prefixes, yesterday = tuple(p + "\\" for p in keeps_new), time.strftime("%Y/%m/%d %H:%M:%S", time.localtime(time.time() - 86400))
+    prefixes, yesterday = tuple(p + "\\" for p in keeps_new), time.strftime("%Y/%m/%d %H:%M:%S", time.localtime(time.time() - 86400 * keep_days))
     lines = rows(csv_path)
     next(lines)
     for r in lines:
@@ -266,7 +266,7 @@ def analyze(csv_path, home):
     for path, cat in named.items():
         size, _, modified = folders[path]
         rule, owner = rules.nearest(path)
-        if size < WORTH_A_LOOK or path.lower() in split_up or owner == path or (rule and rule["title"] not in GENERAL):
+        if size < look or path.lower() in split_up or owner == path or (rule and rule["title"] not in GENERAL):
             continue
         if sum(n for p, n in ruled if p.startswith(path + "\\")) > size / 2:
             continue  # mostly explained by advice on a folder inside it

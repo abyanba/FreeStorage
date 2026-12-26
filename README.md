@@ -3,7 +3,7 @@
 FreeStorage shows what fills your Windows drive, explains what matters and what doesn't, and helps you clean it safely. It runs on your own laptop. Nothing is removed until you choose it, review the list and confirm.
 
 - [Getting started](#getting-started)
-- [Features](#features): [Overview](#overview), [What grew](#what-grew), [Clean up](#clean-up), [Projects](#projects), [Apps](#apps), [Duplicates](#duplicates), [Explore](#explore), [History](#history)
+- [Features](#features): [Overview](#overview), [What grew](#what-grew), [Clean up](#clean-up), [Projects](#projects), [Apps](#apps), [Duplicates](#duplicates), [Explore](#explore), [History](#history), [Settings](#settings)
 - [Selecting, filtering and shortcuts](#selecting-filtering-and-shortcuts)
 - [What happens when you clean](#what-happens-when-you-clean)
 - [How your files are protected](#how-your-files-are-protected)
@@ -29,7 +29,7 @@ FreeStorage shows what fills your Windows drive, explains what matters and what 
 3. Choose **Scan this laptop**. If Windows asks to allow WizTree, choose Yes, because it needs permission to read the whole drive.
 4. Wait one to two minutes. The scan only reads; it changes nothing. The menu appears when it is done.
 
-Scans are saved, so next time the app opens with your last results. To quit, close the window. If a scan or clean-up is running, it finishes in the background first.
+Scans are saved, so next time the app opens with your last results. The button at the top right shows when the last scan was; click it to scan again. To quit, close the window. If a scan or clean-up is running, it finishes in the background first.
 
 The window uses Microsoft Edge. Without Edge, FreeStorage opens in your browser and shows a small message; choose OK there to quit.
 
@@ -48,7 +48,7 @@ Compares your latest scan with an older one, to show where your space went.
 - **Points to the cause:** it shows the app, game, folder or file that changed, not every folder above it.
 - **Grew and Shrank** are listed separately. Items are marked "New", "Gone" or "You cleaned this".
 - **Since:** choose which older scan to compare with.
-- Changes under 50 MB are left out.
+- Changes under 50 MB are left out. You can change this in [Settings](#settings).
 
 Some things grow without you doing anything. Windows restore points, for example, keep old versions of files that change, so they grow even when no new one is made. The page explains these in the list.
 
@@ -95,7 +95,7 @@ Finds coding projects in your user folder and groups them by when you last worke
 
 ### Apps
 
-Lists apps and games of 100 MB or more by when you last opened them, so you can spot the ones you no longer use.
+Lists apps and games of 100 MB or more (you can change this in [Settings](#settings)) by when you last opened them, so you can spot the ones you no longer use.
 
 - **Where the dates come from:** Windows' own record of what you open, and Steam for its games.
 - **No record** doesn't mean unused. Windows misses apps that start by themselves, or that another app or a launcher opens. Check before you uninstall.
@@ -108,8 +108,8 @@ Lists apps and games of 100 MB or more by when you last opened them, so you can 
 Finds files with identical contents, even when their names differ, and shows how much space the extra copies take.
 
 - **Suggests which copy to keep:** it prefers the original name, outside Downloads, Desktop and archive or backup folders, then the oldest. Open a row to choose another.
-- **Extra copies go to the Recycle Bin**, after the usual review. You are warned if you picked the last copy.
-- **Left out:** coding projects, games, programs, app data and synced folders, because they need their own copies or keep them in sync. Files under 1 MB are also left out.
+- **Extra copies go to the Recycle Bin**, after the usual review, unless you chose otherwise in [Settings](#settings). You are warned if you picked the last copy.
+- **Left out:** coding projects, games, programs, app data and synced folders, because they need their own copies or keep them in sync. Files under 1 MB are also left out, or under the size you choose in Settings.
 - **Check before removing:** if an app or script opens a file from a certain folder, keep that copy.
 
 It uses your latest scan, so scan again first if you have added files. Results are saved until you compare again.
@@ -132,6 +132,34 @@ Items you moved to the Recycle Bin also show where they are now:
 | Back in its place | It is in its old place again. |
 | No longer in the bin | The bin was emptied, or it was moved somewhere else. |
 
+### Settings
+
+Open it with the sliders button at the top right. Changes are saved right away, and **Reset to defaults** undoes them all.
+
+**When you clean** decides what happens to each kind of item. **Everything** sets all five at once.
+
+| Setting | Default | Can also be |
+|---|---|---|
+| Temporary files | Delete for good | Recycle Bin |
+| App and browser caches | Delete for good | Recycle Bin |
+| Package caches (pip, uv, npm, Go, Dart, Gradle, Cargo) | Delete for good | Recycle Bin |
+| Project parts that can be rebuilt | Recommended: deleted, or the bin if nothing shows they would come back the same | Recycle Bin, Delete for good |
+| Your own files, extra copies, whole projects, games without an uninstaller | Recycle Bin | Delete for good. FreeStorage asks you to confirm this choice. |
+
+The Recycle Bin itself can only be emptied. The review and the [protections](#how-your-files-are-protected) stay on whatever you choose.
+
+| Other settings | Default | Choices |
+|---|---|---|
+| Keep new temporary files | From the last day | 1, 3, 7 or 30 days |
+| Call projects and apps old after | 6 months | 3, 6 or 12 months |
+| Smallest app to list | 100 MB | 10 MB to 1 GB |
+| Smallest file to compare in Duplicates | 1 MB | 1 to 100 MB |
+| Smallest change to show in What grew | 50 MB | 10 to 500 MB |
+| Smallest folder for Worth a look | 1 GB | 500 MB, 1 GB or 5 GB, from your next scan |
+| Scan when FreeStorage opens | Never | If the last scan is over 1, 7 or 30 days old |
+| Scans to keep | 12 | 5, 12, 30 or 60 |
+| Colors | Same as Windows | Light or Dark |
+
 ## Selecting, filtering and shortcuts
 
 - **Select all** ticks every row you can see in a list.
@@ -147,7 +175,7 @@ Items you moved to the Recycle Bin also show where they are now:
 | / | Go to the filter |
 | Enter | Review what you selected |
 | Backspace | Go up one folder in Explore |
-| 1 to 8 | Switch page |
+| 1 to 9 | Switch page |
 | ? | Show the shortcuts |
 
 On Projects, Select all, Ctrl + A and shift-clicking project rows select only rebuildable parts, never whole projects.
@@ -156,6 +184,8 @@ On Projects, Select all, Ctrl + A and shift-clicking project rows select only re
 
 You always see a review first. It lists what will be deleted for good, what will move to the Recycle Bin, and what will be left alone and why.
 
+This is what happens unless you change it in [Settings](#settings):
+
 | What | How it is removed |
 |---|---|
 | Temporary files | Deleted for good. Files from the last day and files in use are kept. |
@@ -163,10 +193,12 @@ You always see a review first. It lists what will be deleted for good, what will
 | Browser and app caches, Gradle, Cargo, VS Code installers | The folder is deleted for good. Skipped if an app is using it. |
 | pip, uv, npm, Go and Dart caches | Cleaned with each tool's own command. |
 | Rebuildable project folders | Deleted for good. Python environments go to the Recycle Bin, and so do `node_modules` and `vendor` if there is no lock file. |
-| Your own files and whole projects | Moved to the Recycle Bin, never deleted directly. |
+| Your own files and whole projects | Moved to the Recycle Bin. |
 | Recycle Bin | Emptied for good. |
 
 Items in the Recycle Bin still take up space until you empty it.
+
+If you send temporary files, crash dumps or the graphics shader cache to the bin, their folder stays, because apps need it. What was inside goes to the bin as one folder with a name like `Temp.freestorage-1a2b3c`, shown in History. If the bin refuses it, everything is put back.
 
 ## How your files are protected
 
@@ -175,7 +207,7 @@ Items in the Recycle Bin still take up space until you empty it.
 - **Recycle Bin limits:** Windows permanently deletes things that are too big for the bin or have very long paths inside. FreeStorage refuses those, and checks that each item really reached the bin.
 - **Apps in use:** a folder is skipped if a file in it is open, so it is never half deleted.
 - **Links:** links to other folders are never followed.
-- **Reviewed lists only:** the app removes exactly the list you confirmed, once. Each item is checked again just before it is removed, and left alone if it changed in a way that matters.
+- **Reviewed lists only:** the app removes exactly the list you confirmed, once. Each item is checked again just before it is removed, and left alone if it changed in a way that matters. Changing a setting cancels a list you already reviewed.
 - **Your own keep list:** anything you marked **Never suggest this** is refused, even if you select it or a folder that holds it.
 - **A record first:** each item is written to History before it is touched, so even a crash leaves a trace.
 - **Downloaded projects:** a project's Git settings can make Git start other programs. FreeStorage only asks Git about projects whose settings can't do that, and tells you when it didn't check one.
@@ -190,7 +222,7 @@ Items in the Recycle Bin still take up space until you empty it.
 - Sizes come from the last scan. Scan again after cleaning to update them.
 - The unsaved-work check uses what your laptop knows. It doesn't contact GitHub.
 - Reviewing many whole projects at once is slow: 50 took about 30 seconds in testing.
-- FreeStorage keeps up to 12 scans, about 2 MB each: the two newest, then the last one from each earlier day.
+- FreeStorage keeps up to 12 scans unless you change it in Settings, about 2 MB each: the two newest, then the last one from each earlier day.
 
 ## Troubleshooting
 
@@ -221,10 +253,11 @@ Python standard library and one HTML page. There is no build step and nothing to
 | `apps.py` | Finds large apps and when they were last opened. Never changes anything. |
 | `clean.py` | Decides what may be cleaned, and cleans it. All code that removes your files is here. |
 | `rules.py` | What FreeStorage knows about folders |
+| `settings.py` | Every setting, its default and the values it may have |
 | `index.html` | The whole interface |
 | `test_analyze.py`, `test_clean.py`, `test_duplicates.py` | Checks for the logic, cleaning and duplicates |
 | `test_properties.py` | Rules that must always hold, tried on many random cases |
-| `data/` | Saved scans, duplicates, history, your Never suggest list and the key that opens the page. Delete it to start fresh; this also erases your history and that list. |
+| `data/` | Saved scans, duplicates, history, your Never suggest list, your settings and the key that opens the page. Delete it to start fresh; this also erases your history, that list and your settings. |
 
 **Run without opening a window.** The default port is 8777; set the `PORT` environment variable to change it. Open the address it prints.
 
@@ -259,7 +292,7 @@ Add `--recycle` to `test_clean.py` to also send one small file to the real Recyc
 | What | States |
 |---|---|
 | App | Idle, then reading and sorting, comparing, or cleaning, then idle. Only one at a time. |
-| Reviewed list | Reviewed, then used once. A newer review, a newer scan or a change to the Never suggest list cancels it. |
+| Reviewed list | Reviewed, then used once. A newer review, a newer scan, or a change to the Never suggest list or the settings cancels it. |
 | History entry | Interrupted, then recycled, deleted, kept or failed. After a crash it stays interrupted. |
 | Item on screen | Present, then gone, then present again if a new scan finds it. |
 | Duplicate search | Running, then finished or asked to stop, then stopped |
@@ -269,14 +302,17 @@ Add `--recycle` to `test_clean.py` to also send one small file to the real Recyc
 | Saved scan | Unfinished (`.part`), saved, then removed when it is old. A damaged one is skipped. |
 | Folder being deleted | Renamed, then gone. If a file in it is in use, it isn't touched. |
 | Item being recycled | Sent, then found in the bin or reported as deleted for good. Later: in the bin, back in its place, or gone from the bin. |
+| Folder emptied into the bin | Files moved to a folder beside it, then that folder is in the bin, or everything is put back. If FreeStorage stops halfway, History says where the files are. |
 | Folder rules | Remembered for one scan, but worked out again for each review and each removal |
 
-**Add advice for a folder.** Add a line to `RULES` in `rules.py`; the format is explained at the top of that file. A rule only gives advice. To let the app clean the folder too, add the same path to `CLEAN` with a method:
+**Add a setting.** Add it to `OPTIONS` in `settings.py` with its default and allowed values, and to `SETTINGS` in `index.html` with its name and text. Anything else is refused.
+
+**Add advice for a folder.** Add a line to `RULES` in `rules.py`; the format is explained at the top of that file. A rule only gives advice. To let the app clean the folder too, add the same path to `CLEAN` with a method. It is used unless the person chose otherwise for that group (`GROUPS`, below `CLEAN`) in Settings:
 
 | Method | What it does |
 |---|---|
 | `files` | Deletes what is inside, keeps files in use |
-| `old` | The same, but also keeps files from the last day |
+| `old` | The same, but also keeps new files (from the last day by default) |
 | `folder` | Deletes the whole folder |
 | `recycle` | Moves it to the Recycle Bin |
 

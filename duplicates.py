@@ -16,7 +16,7 @@ COPY_NAME = re.compile(r"( - copy( \(\d+\))?| copy( \d+)?| ?\(\d+\))(\.[^.]*)?$"
 SET_ASIDE = {"downloads", "desktop", "archive", "archives", "archived", "arsip", "backup", "backups", "old", "lama"}  # a copy elsewhere is more likely the one in use
 
 
-def candidates(scan, rules, allowed):
+def candidates(scan, rules, allowed, least=0):
     """Files worth comparing. Projects, games and programs are left out, because they need their own copies."""
     home, projects = rules.home, {p["path"].lower() for p in scan.get("projects", [])}
     holding = lambda ends: {d.lower() for d, items in scan["children"].items() if any(not i[2] and i[0].lower().endswith(ends) for i in items)}
@@ -33,7 +33,7 @@ def candidates(scan, rules, allowed):
         # A stray .dll straight in Downloads doesn't make all of Downloads a program.
         if parts[0] in TOOL_FOLDERS or not CATEGORY_NAMES["games"].isdisjoint(parts) or above & projects or (above - {home + "\\" + parts[0]}) & programs:
             continue
-        found += [folder + "\\" + i[0] for i in items if not i[2] and allowed(folder + "\\" + i[0])]
+        found += [folder + "\\" + i[0] for i in items if not i[2] and i[1] >= least and allowed(folder + "\\" + i[0])]
     return found
 
 

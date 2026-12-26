@@ -28,6 +28,7 @@ import app
 import apps
 import clean as C
 import duplicates as D
+import settings
 from rules import CLEAN, COMMANDS
 
 HERE = Path(__file__).resolve().parent
@@ -44,6 +45,10 @@ def put(path, data=b"x"):
 
 def junction(link, target):
     subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+
+
+def any_settings(r):
+    return {k: r.choice(values) for k, (_, values) in settings.OPTIONS.items()}
 
 
 def files_in(folder):
@@ -70,8 +75,11 @@ def only_the_persons_own_or_known_places(r, box):
         path = "\\".join([start, *r.choices(words, k=r.randint(0, 5))])
         path = r.choice([path, path.lower(), path.upper()])
         low, exists = path.lower(), r.random() < 0.7
-        method, reason = C.method_for(A.Rules(home, lambda p: exists), path)
+        config = any_settings(r)
+        method, reason = C.method_for(A.Rules(home, lambda p: exists), path, config)
         assert method or reason, path
+        assert method or not C.method_for(A.Rules(home, lambda p: exists), path)[0], f"{path} can't be cleaned with {config}"
+        assert not method or C.method_for(A.Rules(home, lambda p: exists), path, settings.DEFAULTS | {"dev": "bin"})[0], f"settings made {path} cleanable"
         if not method or low == r"c:\$recycle.bin":
             continue
         assert low.startswith(home.lower() + "\\"), path
@@ -79,7 +87,9 @@ def only_the_persons_own_or_known_places(r, box):
         assert not own, path
         parts = low[len(home) + 1:].split("\\")
         rebuilt = parts[-1] in {p[3:] for p in CLEAN if p.startswith("**")} and exists
-        if method != "recycle":
+        if C.group_of(A.Rules(home, lambda p: exists), path) == "own":
+            assert method == {"bin": "recycle", "delete": "delete"}[config["own"]], path
+        elif method != "recycle":
             assert low in known or rebuilt or parts[0] == "appdata" and parts[-1] in ("cache", "code cache", "gpucache"), path
         if not rebuilt and low not in known and parts[0] != "appdata":
             assert not any(p.startswith(".") for p in parts) and not {c.lower() for c in cloud} & set(parts), path
@@ -156,6 +166,105 @@ def nothing_is_lost(r, box):
             assert all(recorded[e["id"]] == e["result"] for e in progress["results"]), "no record"
     # FreeStorage never deletes projects under AppData, so a copy of it kept there would test nothing.
     assert {("deleted", True), ("recycled", True), ("recycled", False), ("failed", True)} <= seen, f"this didn't test enough: {seen}"
+
+
+def settings_are_followed(r, box):
+    """Whatever the settings: what should go to the bin is never lost, the rest never goes there, and new files and files in use stay."""
+    C.APP_DIR = "Z:\\elsewhere"
+    C.bin_limit, C.bin_size, C.synced_folders = lambda: 10 ** 12, lambda: 0, lambda: []
+    C.time.sleep, seen = lambda s: None, set()
+    for case in range(60):
+        home, bin_, config, windows = box / f"h{case}", box / f"b{case}", any_settings(r), r.choice(["works", "works", "works", "refuses", "erases"])
+        bin_.mkdir(parents=True)
+        local = home / "AppData" / "Local"
+        os.environ["LOCALAPPDATA"], os.environ["APPDATA"], os.environ["USERPROFILE"] = str(local), str(home / "AppData" / "Roaming"), str(home)
+        places = {local / "Temp": "temp", local / "CrashDumps": "temp", local / "D3DSCache": "caches", local / "Google/Chrome/User Data/Default/Cache": "caches", home / ".gradle" / "caches": "dev",
+                  home / "work" / "a" / "node_modules": "parts", home / "work" / "b" / "node_modules": "parts", home / "work" / "a" / "venv": "parts", home / "work" / "old": "own", home / "Downloads" / "film.mp4": "own"}
+        put(home / "work" / "a" / "package.json"), put(home / "work" / "a" / "package-lock.json"), put(home / "work" / "b" / "package.json")
+        put(home / "work" / "a" / "venv" / "pyvenv.cfg", r.randbytes(9)), put(home / "Downloads" / "film.mp4", r.randbytes(9))
+        new = set()
+        for p in places:
+            for i in range(r.randint(1, 4)) if p.suffix != ".mp4" else ():
+                f = put(p / r.choice(["", "deep\\er", "x & y"]) / f"{i}.bin", r.randbytes(9))
+                if p.name == "Temp" and r.random() < 0.7:  # a file is as new as the later of its two dates, and the first can only be now
+                    new.add(f)
+        C_time, C.time.time = time.time, (lambda t=time.time() + 40 * C.DAY: t)  # everything is 40 days old, except what is touched now
+        for f in new:
+            age = r.uniform(0.1, 39)
+            os.utime(f, (C.time.time() - age * C.DAY,) * 2)
+            if age > config["temp_days"]:
+                new = new - {f}
+        everything = [p for p in home.rglob("*")]
+        children = {}
+        for p in everything:
+            children.setdefault(str(p.parent), []).append([p.name, 9, int(p.is_dir()), "2020/01/01"])
+
+        def recycle(path):
+            if windows == "refuses":
+                raise RuntimeError("Windows couldn't.")
+            shutil.move(path, bin_ / f"{len(os.listdir(bin_))}")
+            return windows != "erases"
+        C.recycle = recycle
+        picked = r.sample(list(places), r.randint(1, len(places)))
+        plan = C.plan({"children": children, "projects": [{"path": str(home / "work" / "old")}]}, A.Rules(str(home)), [str(p) for p in picked], (), (), (), config)
+        assert len(plan["items"]) == len(picked), plan["skipped"]
+        before, progress, history = files_in(home), {"results": []}, C.History(box / f"history{case}")
+        held = open(r.choice([p for p in everything if p.is_file()]), "rb")
+        C.clean([dict(i) for i in plan["items"]], str(home), history, progress, config)
+        C.time.time = C_time
+        in_use = os.path.relpath(held.name, home)
+        held.close()
+        left, binned = files_in(home), {v for b in bin_.iterdir() for v in ([b.read_bytes()] if b.is_file() else files_in(b).values())}
+        assert before[in_use] == left.get(in_use), "a file in use was removed"
+        assert all(os.path.relpath(f, home) in left for f in new), "a new file was removed"
+        assert (local / "Temp").is_dir() and (local / "D3DSCache").is_dir() and not list(home.rglob("*.freestorage-*")), "a folder is missing or was left behind"
+        for i, e in zip(plan["items"], progress["results"]):
+            place = Path(i["path"])
+            group = places[place]
+            mine = {k: v for k, v in before.items() if (home / k == place or place in (home / k).parents)}
+            to_bin = config[group] == "bin" or config[group] == "auto" and (place.name == "venv" or place.parent.name == "b")
+            assert group != "own" or place.name != "old" or i["warnings"], "no warning about work that exists nowhere else"
+            assert (i["kind"] == "recycle") == to_bin and i["own"] == (group == "own"), i
+            seen.add((group, config[group], e["result"]))
+            for k, v in mine.items():
+                assert k not in left or left[k] == v
+                assert not to_bin or k in left or v in binned, f"lost {k}"
+                assert to_bin or v not in binned, f"{k} went to the bin"
+            assert to_bin or e["result"] != "recycled"
+            assert not (to_bin and windows != "works") or e["result"] in ("deleted", "failed", "kept"), e
+            assert not (to_bin and windows == "refuses") or all(k in left for k in mine), "not put back"
+            if e["result"] == "recycled" and e.get("bin"):
+                assert e["bin"] != e["path"] and os.path.basename(e["bin"]) in e["note"]
+        assert {e["id"]: e["size"] for e in history.read()} == {e["id"]: e["size"] for e in progress["results"]}
+    want = {("temp", "bin", "recycled"), ("temp", "delete", "deleted"), ("caches", "bin", "recycled"), ("dev", "bin", "recycled"), ("dev", "delete", "deleted"), ("parts", "delete", "deleted"), ("own", "delete", "deleted"), ("own", "bin", "recycled")}
+    assert want <= seen, f"this didn't test enough: {want - seen}"
+
+
+def settings_are_always_valid(r, box):
+    """No request or damaged file can set anything but the listed values, and a change cancels a list that was already reviewed."""
+    port = serve(box)
+    f = put(box / "home" / "a.txt")
+    app.scan["children"] = {str(f.parent): [["a.txt", 5, 0, ""]]}
+    app.run_clean = lambda *a: app.state.update(stage=None)
+    odd = [None, 0, -1, 5, True, False, 1.0, "1", "", "bin", "delete", "BIN", [], {}, [1], 10 ** 30, "x" * 999]
+    ok = lambda c: c.keys() == settings.DEFAULTS.keys() and all(any(v is a or v == a and type(v) is type(a) for a in settings.OPTIONS[k][1]) for k, v in c.items())
+    changed = 0
+    for _ in range(400):
+        key = json.loads(call(port, "POST", "/api/preview", body=json.dumps([str(f)]).encode())[1])["id"]
+        was = dict(app.config)
+        body = r.choice([lambda: json.dumps({r.choice([*settings.OPTIONS, "other", ""]): r.choice(odd) for _ in range(r.randint(0, 2))}).encode(), lambda: json.dumps({k: r.choice(settings.OPTIONS[k][1]) for k in r.sample(list(settings.OPTIONS), 2)}).encode(),
+                         lambda: json.dumps(r.choice(odd)).encode(), lambda: r.randbytes(20), lambda: b"[" * 9000])()
+        code = call(port, "POST", "/api/config", body=body)[0]
+        assert ok(app.config) and code in (200, 400) and (code == 200 or app.config == was), body
+        assert app.config == was or settings.load(app.CONFIG) == app.config, "not saved"
+        changed += app.config != was
+        assert call(port, "POST", "/api/clean", body=key.encode())[0] == (200 if app.config == was else 409)
+        while app.state["stage"]:
+            time.sleep(0.001)
+        if r.random() < 0.3:
+            app.CONFIG.write_bytes(r.choice([b"", b"{", b"[1]", b"null", b"[" * 9000, r.randbytes(40), json.dumps({"own": "delete", "scans": r.choice(odd), "x": 1}).encode()]))
+            assert ok(settings.load(app.CONFIG))
+    assert changed > 50
 
 
 def long_paths_never_reach_the_bin(r, box):
@@ -542,7 +651,7 @@ def serve(box, **scan):
     home = box / "home"
     home.mkdir(exist_ok=True)
     C.APP_DIR = "Z:\\elsewhere"
-    app.HOME, app.rules, app.history, app.SCANS, app.DUPLICATES, app.KEPT, app.WIZTREE = str(home), A.Rules(str(home)), C.History(box / "history"), box / "scans", box / "duplicates.json", box / "kept.json", None
+    app.HOME, app.rules, app.history, app.SCANS, app.DUPLICATES, app.KEPT, app.CONFIG, app.config, app.WIZTREE = str(home), A.Rules(str(home)), C.History(box / "history"), box / "scans", box / "duplicates.json", box / "kept.json", box / "settings.json", settings.DEFAULTS, None
     app.scan = {"root": "C:", "capacity": 10 ** 9, "free": 5, "used": 5, "unlisted": 0, "files": 1, "categories": [], "advice": [], "biggest": [], "projects": [], "sizes": {}, "children": {"C:": []}, "scanned": time.time()} | scan
     server = app.Server(("127.0.0.1", 0), app.Handler)
     server.handle_error = lambda *a: None
@@ -570,7 +679,7 @@ def every_request_gets_a_safe_answer(r, box):
     app.subprocess.Popen = lambda *a, **k: (_ for _ in ()).throw(AssertionError("started a program"))
     apps.installed, apps.launches, apps.shortcuts = lambda: [], dict, list
     paths = ["/", "/who?x", "/api/overview", "/api/biggest", "/api/duplicates", "/api/projects", "/api/folder?path=C:", "/api/folder?path=C:%5C..%5CWindows", "/api/changes?since=x", "/api/changes?since=" + "9" * 5000,
-             "/api/goal?bytes=" + "9" * 5000, "/api/goal?bytes=-1", "/api/goal?bytes=%C2%B2", "/api/history", "/nope", "/api/open", "/api/preview", "/api/clean", "/api/compare-stop", "/api/apps", "/api/settings", "/api/keep", "/api/unkeep", "//evil/x", "/%", "/?key=", "/?key=" + "a" * 43]
+             "/api/goal?bytes=" + "9" * 5000, "/api/goal?bytes=-1", "/api/goal?bytes=%C2%B2", "/api/history", "/nope", "/api/open", "/api/preview", "/api/clean", "/api/compare-stop", "/api/apps", "/api/settings", "/api/keep", "/api/unkeep", "/api/config", "//evil/x", "/%", "/?key=", "/?key=" + "a" * 43]
     bodies = [None, b"", b"[]", b"[5]", b"{", b'"x"', b"null", b"\xff\xfe", b'["C:\\\\Windows"]', b"C:\\Windows", b"[" * 5000, r.randbytes(50)]
     for i in range(500):
         method, path, body = r.choice(["GET", "POST"]), r.choice(paths), r.choice(bodies)
@@ -598,7 +707,7 @@ def only_the_reviewed_list_runs_once(r, box):
     port, ran = serve(box), []
     f = put(box / "home" / "f.bin")
     app.scan["children"][str(f.parent)] = [["f.bin", 1, 0, ""]]
-    app.run_clean, C.bin_limit, C.synced_folders = lambda items: ran.append(items), lambda: 10 ** 9, lambda: []
+    app.run_clean, C.bin_limit, C.synced_folders = lambda items, choices: ran.append(items), lambda: 10 ** 9, lambda: []
     real, ids, valid = C.plan, [], None
     for _ in range(250):
         match r.choice(["review", "review", "clean", "clean", "clean", "scan", "scan during review", "keep", "busy", "idle"]):
@@ -609,7 +718,7 @@ def only_the_reviewed_list_runs_once(r, box):
                     continue  # the same as before, so the review still counts
                 assert not json.loads(call(port, "POST", "/api/preview", body=json.dumps([str(f)]).encode())[1])["items"]
                 if valid and not app.state["stage"]:
-                    app.plans[valid] = (app.scan["scanned"], set(), [{"title": "t"}])
+                    app.plans[valid] = (app.scan["scanned"], set(), app.config, [{"title": "t"}])
                     assert call(port, "POST", "/api/clean", body=valid.encode())[0] == 409
                 valid = None
                 call(port, "POST", "/api/unkeep", body=json.dumps([str(f)]).encode())
@@ -690,7 +799,7 @@ def work_always_ends(r, box):
         app.analyze.analyze = lambda *a: dict(old) | fresh
         app.json = type("J", (), {"dump": staticmethod(lambda *a: (_ for _ in ()).throw(OSError(28, "No space left on device")) if kind == "save" else json.dump(*a)), "dumps": json.dumps, "loads": json.loads, "load": json.load})
         app.duplicates.find, app.clean.clean = step, step
-        app.plans["k"] = (app.scan["scanned"], set(), [{"title": "t"}])
+        app.plans["k"] = (app.scan["scanned"], set(), app.config, [{"title": "t"}])
         path = {"compare": "/api/compare", "clean": "/api/clean"}.get(kind, "/api/scan")
         assert call(port, "POST", path, body=b"k")[0] == 200
         for _ in range(3):
@@ -745,12 +854,12 @@ def goals_are_short_and_safe(r, box):
         for i in range(r.randint(0, 9)):
             method = r.choice(["folder", "old", "recycle", None])
             path = (r.choice(pool)["path"] if pool and r.random() < 0.3 else "C:") + f"\\{i}"
-            pool.append({"path": path, "size": r.randint(1, 50), "verdict": r.choice(["safe", "review", "unknown", "keep"]), "method": method, "can": bool(method), "gone": r.random() < 0.1, "modified": r.choice(["2020/01/01", "2999/01/01"])})
+            pool.append({"path": path, "size": r.randint(1, 50), "verdict": r.choice(["safe", "review", "unknown", "keep"]), "method": method, "own": method == "recycle" and r.random() < 0.3, "chosen": r.random() < 0.3, "can": bool(method), "gone": r.random() < 0.1, "modified": r.choice(["2020/01/01", "2999/01/01"])})
         need = r.randint(1, 120)
         g = C.suggest(pool, need)
         items = g["items"]
         assert g["total"] == sum(i["size"] for i in items) and g["short"] == max(0, need - g["total"])
-        assert not any(i["method"] in ("recycle", None) or i["gone"] for i in items)
+        assert not any(i["own"] or i["method"] is None or i["method"] == "recycle" and not i["chosen"] or i["gone"] for i in items)
         assert not any(a is not b and a["path"].startswith(b["path"] + "\\") for a in items for b in items), "counted twice"
         assert g["short"] or all(g["total"] - i["size"] < need for i in items), "holds something it doesn't need"
 
@@ -817,6 +926,16 @@ addEventListener("load", async () => { try {
   check(data.scan.kept.length === count + wanted.length, "Never suggest did nothing"); check(!groups("review").some(g => g.items.some(a => wanted.includes(a.path))), "a kept item is still suggested");
   view.verdict = "hidden"; await render(true); for (let i = 0; i < 40 && $("[data-unkeep]"); i++) { $("[data-unkeep]").click(); await wait(300); }
   check(!data.scan.kept.length && view.verdict === "safe", "Suggest again did nothing");
+  check(/^Scanned .+/.test($("#rescan").textContent) && $("#rescan").dataset.tip === "Scan again", "the scan button doesn't say when the last scan was");
+  location.hash = "#settings"; await wait(400);
+  const choose = async (id, v) => { const s = $("#set-" + id); s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); };
+  check(!app.innerText.includes("undefined") && Object.keys(data.options).every(k => $("#set-" + k)?.options.length === data.options[k].values.length && $("#set-" + k).selectedIndex >= 0), "a setting is missing or has no name");
+  await choose("all", "bin"); check(HOW.every(k => data.config[k] === "bin") && $("#set-all").value === "bin", "Everything didn't set the five");
+  await choose("temp", "delete"); check($("#set-all").value === "", "Everything should say Mixed");
+  await choose("own", "delete"); check(dlg.open && data.config.own === "bin", "own files changed without asking"); dlg.close(); await wait(300); check($("#set-own").value === "bin", "Cancel isn't shown: " + JSON.stringify([$("#set-own").value, data.config.own, location.hash, dlg.open, document.hidden]));
+  await choose("own", "delete"); $("[data-config]").click(); await wait(600); check(data.config.own === "delete" && !dlg.open, "couldn't choose to delete own files");
+  await choose("theme", "dark"); check(getComputedStyle(document.body).backgroundColor === "rgb(18, 23, 29)", "the theme didn't change");
+  $("[data-reset]").click(); await wait(600); check(Object.keys(data.options).every(k => data.config[k] === data.options[k].default), "Reset did nothing");
   slow = 300;
   for (let round = 0; round < 25; round++) {
     cache = {}; let last;
@@ -861,7 +980,7 @@ function look(where) {
 }
 addEventListener("load", async () => { try {
   await wait(500);
-  for (const p of ["#overview", "#grew", "#clean", "#projects", "#apps", "#duplicates", "#explore", "#files", "#history"]) {
+  for (const p of ["#overview", "#grew", "#clean", "#projects", "#apps", "#duplicates", "#explore", "#files", "#history", "#settings"]) {
     location.hash = p; await wait(400);
     for (const v of p === "#clean" ? [...Object.keys(VERDICTS), "hidden"] : [null]) {
       if (v) { view.verdict = v; await render(true); }
@@ -898,14 +1017,14 @@ def in_browser(r, box, script, widths, more=()):
     import base64
     C.synced_folders = lambda: []
     home, real = box / "home", ["a' data-hacked=' b.bin", "&lt;img data-hacked&gt;.bin"]
-    twins = [put(home / d / n, b"same" * 9) for d, n in zip(("Pictures", "Work"), real)]
+    twins = [put(home / d / n, b"same" * MB) for d, n in zip(("Pictures", "Work"), real)]
     names = r.sample(MARKUP, len(MARKUP)) + list(more)
     advice = [{"title": n, "verdict": v, "category": "cache", "path": f"C:\\{n}\\{i}", "size": 5 * MB, "modified": n, "what": n, "effect": n, "how": n, "kept": MB} for i, (n, v) in enumerate(zip(names * 2, ["safe", "review", "unknown", "keep"] * 3))]
     children = {"C:": [[n, 5 * MB, i % 2, n] for i, n in enumerate(names)]} | {str(t.parent): [[t.name, 36, 0, ""]] for t in twins} | {f"C:\\{n}": [[str(i), 5 * MB, 1, n] for i in range(12)] for n in names}
     port = serve(box, children=children, sizes={"C:": 60 * MB}, advice=advice, biggest=[[f"C:\\{n}", 5 * MB, n] for n in names], repos=[], scanned=time.time() - 50,
                  categories=[{"id": "cache", "size": 9 * MB, "groups": [[f"C:\\{n}", MB, n] for n in names]}],
                  projects=[{"path": f"{home}\\{n}", "size": 9 * MB, "worked": "2020/01/01", "parts": [{"title": n, "effect": n, "path": f"{home}\\{n}\\node_modules", "size": MB}]} for n in names])
-    app.apps.listing = lambda scan, home: {"items": [{"name": n, "path": f"C:\\{n}", "size": MB, "used": used, "game": True, "how": how} for n in names for used, how in ((0, None), (5, "Settings, " + n))], "until": 5}
+    app.apps.listing = lambda scan, home, least: {"items": [{"name": n, "path": f"C:\\{n}", "size": MB, "used": used, "game": True, "how": how} for n in names for used, how in ((0, None), (5, "Settings, " + n))], "until": 5}
     app.keep([f"C:\\{n}\\kept" for n in names], True)
     app.save_scan(app.scan | {"scanned": 100, "used": 0, "children": {}})
     app.DUPLICATES.write_text(json.dumps(D.find([str(t) for t in twins], {"done": 0, "total": 0, "stop": False}) | {"compared": time.time()}), "utf-8")
@@ -928,7 +1047,7 @@ def in_browser(r, box, script, widths, more=()):
     assert not wrong, wrong
 
 
-PROPERTIES = [only_the_persons_own_or_known_places, nothing_is_lost, kept_things_are_left_alone, long_paths_never_reach_the_bin, in_the_bin_means_in_the_bin, history_knows_where_things_are, app_dates_are_never_too_old, history_survives_crashes, damaged_scans_are_skipped, any_file_name_can_be_scanned,
+PROPERTIES = [only_the_persons_own_or_known_places, nothing_is_lost, settings_are_followed, settings_are_always_valid, kept_things_are_left_alone, long_paths_never_reach_the_bin, in_the_bin_means_in_the_bin, history_knows_where_things_are, app_dates_are_never_too_old, history_survives_crashes, damaged_scans_are_skipped, any_file_name_can_be_scanned,
               git_never_runs_a_projects_programs, folder_names_are_never_commands, every_request_gets_a_safe_answer, only_the_reviewed_list_runs_once, only_freestorage_is_trusted, work_always_ends,
               closing_waits_and_stop_stays_stopped, goals_are_short_and_safe, duplicates_are_exact, the_page_holds_up, nothing_overlaps]
 

@@ -24,11 +24,13 @@ import analyze
 import apps
 import clean
 import duplicates
+import settings
 
 HERE = Path(__file__).parent
 SCANS = HERE / "data" / "scans"  # one <time>.json.gz per scan
 DUPLICATES = HERE / "data" / "duplicates.json"  # the last comparison
 KEPT = HERE / "data" / "kept.json"  # what the person never wants to see suggested
+CONFIG = HERE / "data" / "settings.json"
 HOME = os.path.expanduser("~")
 PORT = 8777
 TOKEN = secrets.token_urlsafe(32)  # replaced by saved_key() when the app starts
@@ -43,9 +45,10 @@ comparing = {"done": 0, "total": 0, "stop": False}  # bytes read by the duplicat
 history = clean.History(HERE / "data" / "history.jsonl")
 scan = None
 rules = analyze.Rules(HOME)
+config = settings.DEFAULTS  # always replaced as a whole, so whoever holds it keeps what they started with
 
 
-SETTINGS = {"apps": "ms-settings:appsfeatures", "privacy": "ms-settings:privacy-general"}  # the only pages the app may open
+WINDOWS_SETTINGS = {"apps": "ms-settings:appsfeatures", "privacy": "ms-settings:privacy-general"}  # the only pages the app may open
 SCAN_PARTS = {"root", "capacity", "free", "used", "unlisted", "files", "categories", "advice", "biggest", "sizes", "children", "scanned"}
 
 
@@ -126,20 +129,20 @@ def save_scan(result):
     except OSError as e:
         part.unlink(missing_ok=True)
         raise RuntimeError(f"Your new scan is ready to use, but it couldn't be saved: {e.strerror}. Free up some space, then scan again to keep it.") from e
-    # Keep the two newest, then the last one of each day, 12 in all (about 2 MB each).
+    # Keep the two newest, then the last one of each day, as many as the settings say (about 2 MB each).
     ids, keep, days = scan_ids(), [], set()
     for n, when in enumerate(ids):
         day = time.strftime("%Y-%m-%d", time.localtime(when))
         if n < 2 or day not in days:
             keep.append(when)
         days.add(day)
-    for when in set(ids) - set(keep[:12]):
+    for when in set(ids) - set(keep[:config["scans"]]):
         scan_file(when).unlink(missing_ok=True)
 
 
 def changes(since):
     old = load_scan(since)
-    result = analyze.compare(old, scan, rules, HOME)
+    result = analyze.compare(old, scan, rules, HOME, config["grew_min"] << 20)
     mine = kept()
     cleaned, now_gone = {e["path"].lower() for e in history.read() if old["scanned"] < e.get("time", 0) <= scan["scanned"] and e["result"] in ("deleted", "recycled")}, gone()
     for i in result["grew"] + result["shrank"]:
@@ -168,7 +171,7 @@ def run_scan():
         if not out.is_file():
             raise RuntimeError("WizTree closed without finishing the scan. Close any open WizTree window, then scan again.")
         state["stage"] = "sorting"
-        result = analyze.analyze(out, HOME) | {"scanned": time.time()}
+        result = analyze.analyze(out, HOME, config["look_min"] << 20, config["temp_days"]) | {"scanned": time.time()}
         scan, rules = result, analyze.Rules(HOME)  # before saving: on a full drive the scan is needed most
         save_scan(result)
     except subprocess.TimeoutExpired:
@@ -180,9 +183,23 @@ def run_scan():
         state["stage"] = None
 
 
+def start_scan():
+    with lock:
+        if not state["stage"]:
+            state.update(stage="reading", started=time.time(), error=None)
+            threading.Thread(target=run_scan, daemon=True).start()
+
+
+def set_config(new):
+    global config
+    with lock:
+        settings.save(CONFIG, config | new)
+        config = config | new
+
+
 def run_compare():
     try:
-        found = duplicates.find(duplicates.candidates(scan, rules, lambda p: clean.method_for(rules, p)[0] == "recycle"), comparing)
+        found = duplicates.find(duplicates.candidates(scan, rules, lambda p: clean.method_for(rules, p, config)[0] in ("recycle", "delete"), config["copies_min"] << 20), comparing)
         if found:
             DUPLICATES.write_text(json.dumps(found | {"compared": time.time()}), "utf-8")
     except Exception as e:
@@ -208,7 +225,7 @@ def current_duplicates():
     # A copy the person wants to keep is the one to keep. Others they want to keep aren't extra copies.
     sets = [([c for c in s if clean.is_gone(c["path"], mine)][:1] + [c for c in s if not clean.is_gone(c["path"], mine)]) for s in found["sets"]]
     sets = [[c for c in s if duplicates.unchanged(c) and known(c["path"]) and not clean.is_gone(c["path"], cleaned)] for s in sets]
-    return found | {"sets": [[c | {"kept": clean.is_gone(c["path"], mine)} for c in s] for s in sets if len(s) > 1]}
+    return found | {"sets": [[c | {"kept": clean.is_gone(c["path"], mine)} for c in s] for s in sets if len(s) > 1 and s[0]["size"] >= config["copies_min"] << 20]}
 
 
 def gone():
@@ -240,9 +257,9 @@ def keep(paths, on):
         part.replace(KEPT)  # all or nothing, so a crash can't empty the list
 
 
-def run_clean(items):
+def run_clean(items, choices):
     try:
-        clean.clean(items, HOME, history, progress)
+        clean.clean(items, HOME, history, progress, choices)
     except Exception as e:
         progress["error"] = f"Cleaning stopped: {e}"
     finally:
@@ -251,7 +268,8 @@ def run_clean(items):
 
 
 def overview():
-    out = {"stage": state["stage"], "error": state["error"], "elapsed": time.time() - state["started"] if state["stage"] else 0, "wiztree": bool(WIZTREE), "scan": None}
+    out = {"stage": state["stage"], "error": state["error"], "elapsed": time.time() - state["started"] if state["stage"] else 0, "wiztree": bool(WIZTREE), "scan": None,
+           "config": config, "options": {k: {"default": d, "values": v} for k, (d, v) in settings.OPTIONS.items()}}
     if scan:
         out["scan"] = {k: scan[k] for k in ("root", "capacity", "free", "used", "unlisted", "files", "categories", "advice", "scanned")}
         cleaned, mine = gone(), kept_list()
@@ -265,10 +283,11 @@ def overview():
 
 
 def cleanable(path, cleaned, mine):
-    method, reason = clean.method_for(rules, path)
+    method, reason = clean.method_for(rules, path, config)
+    group = clean.group_of(rules, path)
     if why := clean.kept_reason(path, mine):
         method, reason = None, why
-    return {"can": bool(method), "method": method, "why": reason, "gone": clean.is_gone(path, cleaned), "hidden": clean.is_gone(path, mine)}
+    return {"can": bool(method), "method": method, "own": bool(method) and group == "own", "chosen": group != "own" and config.get(group) == "bin", "why": reason, "gone": clean.is_gone(path, cleaned), "hidden": clean.is_gone(path, mine)}
 
 
 def title_of(path):
@@ -284,7 +303,7 @@ def size_of(path):
 
 def installed_apps():
     """Large apps and games with when they were last opened."""
-    found, cleaned, mine = apps.listing(scan, HOME), gone(), kept()
+    found, cleaned, mine = apps.listing(scan, HOME, least=config["apps_min"] << 20), gone(), kept()
     items = [i | cleanable(i["path"], cleaned, mine) for i in found["items"]]
     for i in items:
         i["can"] = i["can"] and not i["how"]  # what has an uninstaller should be removed with it
@@ -390,7 +409,7 @@ class Handler(BaseHTTPRequestHandler):
             if not secrets.compare_digest(parse_qs(url.query).get("key", [""])[0].encode("utf-8", "replace"), TOKEN.encode()):
                 return self.reply(403, b"<!doctype html><title>FreeStorage</title><p>To open FreeStorage, double-click FreeStorage.pyw.", "text/html")
             nonce = secrets.token_urlsafe(16)
-            return self.reply(200, (HERE / "index.html").read_bytes().replace(b"{{TOKEN}}", TOKEN.encode()).replace(b"{{NONCE}}", nonce.encode()), "text/html", f"'nonce-{nonce}'")
+            return self.reply(200, (HERE / "index.html").read_bytes().replace(b"{{TOKEN}}", TOKEN.encode()).replace(b"{{NONCE}}", nonce.encode()).replace(b"{{THEME}}", config["theme"].encode()), "text/html", f"'nonce-{nonce}'")
         if url.path == "/api/overview":
             return self.reply(200, overview())
         if scan and url.path == "/api/biggest":
@@ -433,10 +452,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/scan":
             if not WIZTREE:
                 return self.reply(400, {"error": "Install WizTree first, then restart FreeStorage."})
-            with lock:
-                if not state["stage"]:
-                    state.update(stage="reading", started=time.time(), error=None)
-                    threading.Thread(target=run_scan, daemon=True).start()
+            start_scan()
             return self.reply(200, overview())
         if self.path == "/api/compare" and scan:
             with lock:
@@ -457,9 +473,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/open-bin":
             subprocess.Popen([WINDOWS + r"\explorer.exe", "shell:RecycleBinFolder"])
             return self.reply(200, {})
-        if self.path == "/api/settings" and body in SETTINGS:
-            subprocess.Popen([WINDOWS + r"\explorer.exe", SETTINGS[body]])
+        if self.path == "/api/settings" and body in WINDOWS_SETTINGS:
+            subprocess.Popen([WINDOWS + r"\explorer.exe", WINDOWS_SETTINGS[body]])
             return self.reply(200, {})
+        if self.path == "/api/config":
+            try:
+                new = json.loads(body)
+            except (ValueError, RecursionError):
+                new = None
+            if not settings.valid(new):
+                return self.reply(400, {"error": "That setting isn't available."})
+            try:
+                set_config(new)
+            except OSError as e:
+                return self.reply(500, {"error": f"Your settings couldn't be saved: {e.strerror}."})
+            return self.reply(200, overview())
         if self.path in ("/api/keep", "/api/unkeep") and scan:
             paths = path_list(body)
             if not paths or self.path == "/api/keep" and not all(map(known, paths)):
@@ -470,24 +498,24 @@ class Handler(BaseHTTPRequestHandler):
             paths = path_list(body)
             if paths is None:
                 return self.reply(400, {"error": "That selection couldn't be read."})
-            made_from, mine = scan, kept()  # a scan that finishes while we check must not make this list look new
-            result = clean.plan(made_from, analyze.Rules(HOME), paths, gone(), (saved_duplicates() or {"sets": []})["sets"], mine)
+            made_from, mine, choices = scan, kept(), config  # a scan that finishes while we check must not make this list look new
+            result = clean.plan(made_from, analyze.Rules(HOME), paths, gone(), (saved_duplicates() or {"sets": []})["sets"], mine, choices)
             key = secrets.token_urlsafe(12)
             plans.clear()
-            plans[key] = (made_from["scanned"], mine, result["items"])
+            plans[key] = (made_from["scanned"], mine, choices, result["items"])
             return self.reply(200, result | {"id": key})
         if self.path == "/api/clean" and scan:
             # Only runs a list the person has just reviewed, exactly as shown, and only once.
             with lock:
-                made, mine, items = plans.pop(body, (None, None, None))
-                if not items or made != scan["scanned"] or mine != kept():
+                made, mine, choices, items = plans.pop(body, (None, None, None, None))
+                if not items or made != scan["scanned"] or mine != kept() or choices != config:
                     return self.reply(409, {"error": "This list is out of date. Review your selection again."})
                 if state["stage"]:
                     return self.reply(409, {"error": "Wait for the current scan or clean-up to finish."})
                 global progress
                 progress = {"total": len(items), "current": items[0]["title"], "results": [], "finished": False, "error": None}
                 state.update(stage="cleaning", started=time.time(), error=None)
-                threading.Thread(target=run_clean, args=(items,)).start()  # not a daemon: quitting waits for the current clean-up
+                threading.Thread(target=run_clean, args=(items, choices)).start()  # not a daemon: quitting waits for the current clean-up
             return self.reply(200, overview())
         self.reply(404, {"error": "Not found"})
 
@@ -571,6 +599,7 @@ if __name__ == "__main__":
         else:
             print(f"FreeStorage is already open at {url}")
         sys.exit()
+    config = settings.load(CONFIG)
     first = HERE / "data" / "last-scan.json.gz"  # where the first version kept its only scan
     if first.is_file():
         SCANS.mkdir(parents=True, exist_ok=True)
@@ -581,6 +610,8 @@ if __name__ == "__main__":
             break
         except (OSError, ValueError):
             print("A saved scan couldn't be read, so it was skipped.")
+    if show and scan and WIZTREE and config["auto_scan"] and time.time() - scan["scanned"] > config["auto_scan"] * clean.DAY:
+        start_scan()
     print(f"FreeStorage is running at {url}")
     if show:
         threading.Thread(target=quit_with_window, args=(server, url), daemon=True).start()

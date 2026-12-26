@@ -188,15 +188,15 @@ def installed():
     return out
 
 
-def listing(scan, home, found=None, ran=None, links=None):
-    """Apps and games of 100 MB or more, largest first. The last three are only given by tests."""
+def listing(scan, home, found=None, ran=None, links=None, least=LEAST):
+    """Apps and games of `least` bytes or more, largest first. `found`, `ran` and `links` are only given by tests."""
     ran = launches() if ran is None else ran
     links = shortcuts() if links is None else links
     programs = opened(ran, links)
     sizes = {}  # folder in lower case: (as the scan spells it, bytes)
     for parent, items in scan["children"].items():
         for name, size, files, _ in items:
-            if files and size >= LEAST:
+            if files and size >= least:
                 sizes[f"{parent}\\{name}".lower()] = (f"{parent}\\{name}", size)
     low = home.lower()
     broad = {"c:", "c:\\users", low, *(low + p for p in (r"\appdata", r"\appdata\local", r"\appdata\roaming", r"\appdata\local\programs")),
@@ -225,4 +225,4 @@ def listing(scan, home, found=None, ran=None, links=None):
             out[above]["used"] = max(out[above]["used"], out[path]["used"])
             out[above]["size"] -= sizes[path][1]
     until = max(ran.values(), default=0) if tracking_off() else None
-    return {"items": sorted((i for i in out.values() if i["size"] >= LEAST), key=lambda i: -i["size"]), "until": until}
+    return {"items": sorted((i for i in out.values() if i["size"] >= least), key=lambda i: -i["size"]), "until": until}

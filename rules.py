@@ -155,6 +155,9 @@ COMMANDS = {
     "go": (["go", "clean", "-cache"], {"GOCACHE": "{path}"}),
     "dart": (["dart", "pub", "cache", "clean", "--force"], {"PUB_CACHE": "{path}"}),
 }
+# Which setting decides how each of them is removed (settings.py). Everything else that can be cleaned is the person's own.
+GROUPS = {p: "parts" if p.startswith("**") else "temp" if p.endswith(("\\Temp", "\\CrashDumps")) else "dev" if m in COMMANDS or ".gradle" in p or ".cargo" in p else "caches"
+          for p, m in CLEAN.items() if m != "bin"}
 
 # How projects are recognised: a Git repository, or a folder holding one of these files.
 PROJECT_FILES = ("\\package.json", "\\pyproject.toml", "\\requirements.txt", "\\composer.json", "\\pubspec.yaml", "\\Cargo.toml", "\\go.mod", "\\pom.xml",
