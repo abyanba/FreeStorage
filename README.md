@@ -24,9 +24,10 @@ FreeStorage shows what fills your Windows drive, explains what matters and what 
 
 **To start**
 
-1. Double-click `FreeStorage.pyw`. The app opens in its own maximized window, with no terminal.
-2. Choose **Scan this laptop**. If Windows asks to allow WizTree, choose Yes, because it needs permission to read the whole drive.
-3. Wait one to two minutes. The scan only reads; it changes nothing.
+1. On GitHub, choose **Code**, then **Download ZIP**, and extract it to a folder you will keep. Or clone it with Git.
+2. Double-click `FreeStorage.pyw`. The app opens in its own maximized window, with no terminal.
+3. Choose **Scan this laptop**. If Windows asks to allow WizTree, choose Yes, because it needs permission to read the whole drive.
+4. Wait one to two minutes. The scan only reads; it changes nothing. The menu appears when it is done.
 
 Scans are saved, so next time the app opens with your last results. To quit, close the window. If a scan or clean-up is running, it finishes in the background first.
 
@@ -136,6 +137,7 @@ Items you moved to the Recycle Bin also show where they are now:
 - **Select all** ticks every row you can see in a list.
 - **Filter** narrows a list by name or path. It is on every list except What grew.
 - **Sort** Explore and Largest files by clicking Name, Size or Changed. Click again to reverse.
+- **Shortened names:** point at a name or path that ends in "…" to see all of it.
 
 | Keys | Action |
 |---|---|
@@ -184,6 +186,7 @@ Items in the Recycle Bin still take up space until you empty it.
 - Only drive C: is scanned.
 - Items under 1 MB are counted but not listed. Projects under 1 MB aren't listed.
 - Only projects inside your user folder are found.
+- Dates on the Apps page are only as good as the records Windows and Steam keep.
 - Sizes come from the last scan. Scan again after cleaning to update them.
 - The unsaved-work check uses what your laptop knows. It doesn't contact GitHub.
 - Reviewing many whole projects at once is slow: 50 took about 30 seconds in testing.
@@ -247,7 +250,7 @@ python test_duplicates.py
 python test_properties.py
 ```
 
-`test_properties.py` covers every bug and security problem found so far. It takes about 20 seconds and prints a seed; add `--seed` and that number to repeat a failure, or a rule's name to run only that one. Keep the project outside `AppData`, where FreeStorage never deletes project folders. The page is tested in Microsoft Edge, and skipped without it.
+`test_properties.py` covers every bug and security problem found so far. It takes about 20 seconds and prints a seed; add `--seed` and that number to repeat a failure, or a rule's name to run only that one. Keep the project outside `AppData`, where FreeStorage never deletes project folders. The page is tested in Microsoft Edge, and skipped without it. One of these rules opens every page and dialog at several window sizes and looks for text that overlaps or is cut off.
 
 Add `--recycle` to `test_clean.py` to also send one small file to the real Recycle Bin, or `--commands` to test the pip, uv, npm, Go and Dart commands (all five must be installed).
 
