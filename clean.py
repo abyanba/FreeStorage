@@ -1,0 +1,450 @@
+"""Decide what may be cleaned, and clean it. Everything that deletes lives in this file."""
+import ctypes
+import json
+import os
+import shutil
+import stat
+import subprocess
+import time
+import uuid
+import winreg
+from concurrent.futures import ThreadPoolExecutor
+from ctypes import wintypes
+from pathlib import Path
+
+from rules import CLEAN, COMMANDS, GENERATED, GENERATED_ENDINGS
+
+APP_DIR = str(Path(__file__).resolve().parent)
+DAY = 86400
+# Folders Windows expects to exist. Things inside them can go, the folders themselves can't.
+SHELL_FOLDERS = {"desktop", "documents", "downloads", "music", "pictures", "videos", "contacts", "favorites", "links", "saved games", "searches", "3d objects"}
+LOCK_FILES = {"node_modules": ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"), "vendor": ("composer.lock",)}
+WHAT_HAPPENS = {
+    "bin": "Everything in the bin is deleted for good.",
+    "old": "Files from the last day and files in use are kept.",
+    "files": "Files in use are kept.",
+    "folder": "Skipped if an app is using it.",
+    "command": "Uses the tool's own clean command.",
+    "recycle": "Moved to the Recycle Bin. You can restore it from there.",
+}
+
+
+# ---------- deciding ----------
+
+def method_for(rules, path):
+    """(method, None) if the app may clean this path, or (None, reason)."""
+    low, home = path.lower(), rules.home
+    app = APP_DIR.lower()
+    if low == app or low.startswith(app + "\\") or app.startswith(low + "\\"):
+        return None, "FreeStorage is stored here."
+    rule, owner = rules.nearest(path)
+    if rule and owner == path:
+        method = CLEAN.get(rule["pattern"])
+        if method in COMMANDS and not shutil.which(COMMANDS[method][0][0]):
+            method = None
+        locks = LOCK_FILES.get(low.rpartition("\\")[2])
+        if method == "folder" and locks and not any(os.path.exists(os.path.join(os.path.dirname(path), f)) for f in locks):
+            method = "recycle"  # nothing proves an install would bring back the same packages
+        if method:
+            return method, None
+        return None, "Choose items inside this folder instead." if rule["pattern"] in PERSONAL else rule["how"]
+    if rule and rule["pattern"] not in PERSONAL:
+        return None, f"Part of {rule['title']}. " + ("Clean the whole folder on the Clean up page." if rule["pattern"] in CLEAN else rule["how"])
+    # What is left is the person's own files. Those only ever go to the Recycle Bin.
+    if not low.startswith(home + "\\"):
+        return None, "Outside your user folder. Use File Explorer or uninstall the app."
+    parts = low[len(home) + 1:].split("\\")
+    if parts[0].startswith("onedrive"):
+        return None, "OneDrive would delete it from the cloud and your other devices too. Use OneDrive, Free up space."
+    if parts[0] == "appdata" or any(p.startswith(".") for p in parts):
+        return None, "Holds app settings. Uninstall the app or clean up inside it."
+    if len(parts) == 1 and parts[0] in SHELL_FOLDERS:
+        return None, "Choose items inside this folder instead."
+    if len(path) > 255:
+        return None, "The path is too long for the Recycle Bin."
+    return "recycle", None
+
+
+PERSONAL = {rf"%USERPROFILE%\{n}" for n in ("Downloads", "Videos", "Pictures", "Documents", "Desktop")}
+
+
+def bin_limit(drive="C:\\"):
+    """Largest item the Recycle Bin accepts. Windows erases bigger ones for good, so we refuse them."""
+    try:
+        name = ctypes.create_unicode_buffer(64)
+        if not ctypes.windll.kernel32.GetVolumeNameForVolumeMountPointW(drive, name, 64):
+            return 0
+        guid = name.value[name.value.index("{"):name.value.index("}") + 1]
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume" + "\\" + guid) as key:
+            if winreg.QueryValueEx(key, "NukeOnDelete")[0]:
+                return 0
+            return winreg.QueryValueEx(key, "MaxCapacity")[0] << 20
+    except (OSError, ValueError):
+        return 0  # can't tell, so don't risk it
+
+
+BIN_PATH = 247  # Windows silently erases a folder for good if any path inside is 260 or longer. Stay well below.
+
+
+def too_long_for_bin(path):
+    todo = [path]
+    while todo:
+        p = todo.pop()
+        if len(p.encode("utf-16-le")) // 2 > BIN_PATH:
+            return True
+        try:
+            with os.scandir(long(p)) as it:
+                for e in it:
+                    full = p + "\\" + e.name
+                    if e.is_dir(follow_symlinks=False) and not e.is_junction():
+                        todo.append(full)
+                    elif len(full.encode("utf-16-le")) // 2 > BIN_PATH:
+                        return True
+        except NotADirectoryError:
+            pass
+    return False
+
+
+def plan(scan, rules, paths, gone):
+    """What cleaning these paths would do. Nothing is touched."""
+    items, skipped, limit = [], [], bin_limit()
+    useful = {a["path"]: a["size"] for a in scan.get("advice", [])}  # without files that would be kept
+    picked = []
+    for p in sorted(set(paths), key=len):  # parents first, so nested picks count once
+        if not any(p.lower().startswith(q.lower() + "\\") for q in picked):
+            picked.append(p)
+    for path in picked:
+        parent, _, name = path.rpartition("\\")
+        entry = next((c for c in scan["children"].get(parent, []) if c[0] == name), None)
+        method, reason = method_for(rules, path) if entry else (None, "It isn't in the last scan.")
+        if entry and is_gone(path, gone):
+            method, reason = None, "Already cleaned since the last scan."
+        elif method and not os.path.lexists(path):
+            method, reason = None, "It is no longer there."
+        elif method and os.path.realpath(path).lower() != path.lower():
+            method, reason = None, "It is a link to somewhere else."
+        elif method == "recycle" and entry[1] > limit:
+            method, reason = None, f"Larger than your Recycle Bin allows ({limit >> 30} GB), so it couldn't be restored. Use File Explorer."
+        if not method:
+            skipped.append({"path": path, "title": name, "reason": reason})
+            continue
+        rule, owner = rules.nearest(path)
+        own = rule if rule and owner == path else None
+        items.append({"path": path, "title": own["title"] if own else name, "size": useful.get(path, entry[1]), "method": method,
+                      "kind": "command" if method in COMMANDS else method, "happens": WHAT_HAPPENS["command" if method in COMMANDS else method],
+                      "effect": own["effect"] if own else None})
+    with ThreadPoolExecutor(8) as pool:
+        moving = [i for i in items if i["method"] == "recycle"]
+        for i, bad in zip(moving, pool.map(lambda i: safe_check(i["path"]), moving)):
+            if bad:
+                items.remove(i)
+                skipped.append({"path": i["path"], "title": i["title"], "reason": bad})
+    # Together they must fit too, or Windows erases the first ones to make room for the last.
+    room = limit
+    for i in sorted((i for i in items if i["method"] == "recycle"), key=lambda i: i["size"]):
+        room -= i["size"]
+        if room < 0:
+            items.remove(i)
+            skipped.append({"path": i["path"], "title": i["title"], "reason": f"Your selection is more than the Recycle Bin holds ({limit >> 30} GB). Clean this one separately, after you empty the bin."})
+    mine = [i for i in items if i["method"] == "recycle" and i["effect"] is None]  # not packages, which can be installed again
+    with ThreadPoolExecutor(8) as pool:
+        for i, found in zip(mine, pool.map(lambda i: unsaved(i["path"], scan), mine)):
+            i["warnings"] = found
+    # Empty the bin before anything new goes into it, so what we move there stays restorable.
+    items.sort(key=lambda i: ({"bin": 0, "recycle": 2}.get(i["method"], 1), -i["size"]))
+    moved = sum(i["size"] for i in items if i["method"] == "recycle")
+    in_bin = 0 if any(i["method"] == "bin" for i in items) else bin_size()
+    return {"items": items, "skipped": skipped, "deleted": sum(i["size"] for i in items) - moved, "moved": moved,
+            "crowded": bool(moved) and moved + in_bin > limit}
+
+
+def safe_check(path):
+    """Why the Recycle Bin can't be trusted with this, or None."""
+    try:
+        return "Some file paths inside are too long for the Recycle Bin, so it couldn't be restored. For a project, clean what can be rebuilt first, then try again." if too_long_for_bin(path) else None
+    except OSError:
+        return "Some folders inside can't be read. Close apps that use it and try again."
+
+
+def git(repo, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # Read-only and offline. The ceiling stops Git from answering for a parent folder when this repository is broken.
+    env |= {"GIT_CEILING_DIRECTORIES": os.path.dirname(repo), "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+    ran = subprocess.run([shutil.which("git"), "-C", repo, "-c", "core.fsmonitor=false", *args], env=env, capture_output=True, encoding="utf-8", errors="replace",
+                         timeout=20, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    if ran.returncode:
+        raise RuntimeError(ran.stderr.strip())
+    return ran.stdout
+
+
+def only_here(repo):
+    """What this repository holds that its remote doesn't, as far as this laptop knows."""
+    count = lambda n, one, many: f"{n:,} {one if n == 1 else many}"
+    if not shutil.which("git"):
+        return ["Git isn't installed, so unsaved work couldn't be checked."]
+    try:
+        changed, ignored, entries = 0, [], iter(git(repo, "status", "--porcelain=v1", "-z", "--ignored").split("\0"))
+        for e in entries:
+            if e[:2] == "!!":
+                name = e[3:].rstrip("/").rpartition("/")[2]
+                if not any(p.lower() in GENERATED for p in e[3:].split("/")) and not name.lower().endswith(GENERATED_ENDINGS):
+                    ignored.append(name)
+            elif e:
+                changed += 1
+                if e[0] in "RC":
+                    next(entries)  # the old name of a renamed file
+        out = []
+        if not git(repo, "remote").strip():
+            out.append("Never uploaded to GitHub or another remote. This may be the only copy.")
+        elif n := int(git(repo, "rev-list", "--count", "--exclude=refs/stash", "--all", "--not", "--remotes")):
+            out.append(f"{count(n, 'commit was', 'commits were')} never pushed.")
+        if changed:
+            out.append(f"{count(changed, 'change was', 'changes were')} never committed.")
+        if n := len(git(repo, "stash", "list").splitlines()):
+            out.append(f"{count(n, 'stash exists', 'stashes exist')} only on this laptop.")
+        if ignored:
+            out.append(f"{count(len(ignored), 'item that Git ignores exists', 'items that Git ignores exist')} only here, such as {sorted(ignored, key=lambda n: not n.startswith('.env'))[0]}.")
+        return out
+    except (OSError, RuntimeError, ValueError, StopIteration, subprocess.TimeoutExpired):
+        return ["Git couldn't read this repository, so unsaved work couldn't be checked."]
+
+
+def unsaved(path, scan):
+    """Reasons why moving this folder could lose work that exists nowhere else."""
+    inside = lambda p, q: p == q or p.startswith(q + "\\")
+    repos = [r for r in scan.get("repos", []) if inside(r, path)]
+    out = [(f"{r[len(path) + 1:]}: " if r != path else "") + w for r in repos for w in only_here(r)]
+    loose = [p for p in scan.get("projects", []) if inside(p["path"], path) and not any(inside(r, p["path"]) for r in repos)]
+    if loose:
+        out.append("Not in Git, so this may be the only copy." if loose[0]["path"] == path else f"{len(loose)} project{'s' if len(loose) > 1 else ''} inside {'are' if len(loose) > 1 else 'is'} not in Git, so this may be the only copy.")
+    return out
+
+
+def suggest(advice, need, now=None):
+    """The shortest, safest list that frees `need` bytes: safe things first, then things that can be rebuilt.
+
+    The person's own files are never picked, only offered as ideas when the rest isn't enough.
+    """
+    month_ago = time.strftime("%Y/%m/%d", time.localtime((now or time.time()) - 30 * DAY))
+    open_items = [a for a in advice if not a["gone"]]
+
+    def tier(a):
+        if not a["can"] or a["method"] == "recycle":
+            return None
+        if a["verdict"] == "safe":
+            return 0
+        return 1 if a["modified"] < month_ago else 2  # projects touched lately come last
+
+    tiers = [[], [], []]
+    taken = []
+    for a in sorted(open_items, key=lambda a: len(a["path"])):  # parents first: a folder inside another counts once
+        if tier(a) is not None and not any(a["path"].lower().startswith(t + "\\") for t in taken):
+            taken.append(a["path"].lower())
+            tiers[tier(a)].append(a)
+
+    picked, left = [], need
+    for group in tiers:
+        group.sort(key=lambda a: -a["size"])
+        while group and left > 0:
+            enough = [a for a in group if a["size"] >= left]
+            best = enough[-1] if enough else group[0]  # the smallest that finishes the job, or else the biggest
+            group.remove(best)
+            picked.append(best)
+            left -= best["size"]
+    # Drop what turned out not to be needed, riskiest and smallest first.
+    for a in sorted(picked, key=lambda a: (-tier(a), a["size"])):
+        if left + a["size"] <= 0:
+            picked.remove(a)
+            left += a["size"]
+
+    ideas = []
+    if left > 0:
+        for a in sorted(open_items, key=lambda a: -a["size"]):
+            low = a["path"].lower()
+            if tier(a) is None and a["verdict"] in ("review", "unknown") and not any(low.startswith(i["path"].lower() + "\\") or i["path"].lower().startswith(low + "\\") for i in ideas):
+                ideas.append(a)
+    return {"items": picked, "total": need - left, "short": max(0, left), "ideas": ideas[:6]}
+
+
+def is_gone(path, gone):
+    low = path.lower()
+    return any(low == g or low.startswith(g + "\\") for g in gone)
+
+
+# ---------- cleaning ----------
+
+def long(path):
+    return "\\\\?\\" + path
+
+
+def delete_files(root, keep_newer_than=0):
+    """Delete the contents of root, leaving links, new files and files in use. Returns (freed, kept)."""
+    cutoff, freed, kept = time.time() - keep_newer_than, 0, 0
+
+    def walk(folder):
+        nonlocal freed, kept
+        with os.scandir(folder) as it:
+            entries = list(it)
+        for e in entries:
+            try:
+                st = e.stat(follow_symlinks=False)
+                recent = keep_newer_than and max(st.st_mtime, st.st_birthtime) > cutoff
+                if e.is_symlink() or e.is_junction():
+                    kept += 1
+                elif e.is_dir(follow_symlinks=False):
+                    walk(e.path)
+                    if not recent and not any(os.scandir(e.path)):
+                        os.rmdir(e.path)
+                elif recent:
+                    kept += 1
+                else:
+                    os.unlink(e.path)
+                    freed += st.st_size
+            except OSError:
+                kept += 1
+
+    walk(long(root))
+    return freed, kept
+
+
+def delete_folder(path):
+    """Rename first: Windows refuses while any file inside is open, so an app in use is never half deleted."""
+    doomed = f"{path}.freestorage-{uuid.uuid4().hex[:6]}"
+    try:
+        os.rename(long(path), long(doomed))
+    except PermissionError:
+        raise RuntimeError("An app is using it. Close the app and try again.") from None
+    left = []
+
+    def retry(func, p, _):
+        try:
+            os.chmod(p, stat.S_IWRITE)  # read-only files can't be deleted on Windows
+            func(p)
+        except OSError:
+            left.append(p)
+
+    shutil.rmtree(long(doomed), onexc=retry)
+    if left:
+        raise RuntimeError(f"{len(left)} items couldn't be deleted. They are in {doomed}")
+
+
+def run_command(method, path):
+    argv, env = COMMANDS[method]
+    fill = lambda s: s.replace("{path}", path)
+    ran = subprocess.run([shutil.which(argv[0]), *map(fill, argv[1:])], env=os.environ | {k: fill(v) for k, v in env.items()},
+                         capture_output=True, text=True, errors="replace", timeout=600, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    if ran.returncode:
+        lines = (ran.stderr or ran.stdout).strip().splitlines()
+        raise RuntimeError(f"{argv[0]} couldn't clean it: {lines[-1][:200] if lines else 'no reason given'}")
+
+
+class SHFILEOPSTRUCTW(ctypes.Structure):
+    _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_void_p), ("pTo", ctypes.c_void_p), ("fFlags", wintypes.WORD),
+                ("fAnyOperationsAborted", wintypes.BOOL), ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+
+
+class SHQUERYRBINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("i64Size", ctypes.c_int64), ("i64NumItems", ctypes.c_int64)]
+
+
+def recycle(path):
+    """Returns False if Windows deleted it for good after all."""
+    if bad := safe_check(path):
+        raise RuntimeError(bad)
+    before = bin_info().i64NumItems
+    source = ctypes.create_unicode_buffer(path + "\0")  # the list of files ends with two nulls
+    # delete; allow undo, no confirmation, silent, no error box, but do ask if Windows would erase it for good
+    op = SHFILEOPSTRUCTW(None, 3, ctypes.addressof(source), None, 0x40 | 0x10 | 0x4 | 0x400 | 0x4000, False, None, None)
+    code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if code or op.fAnyOperationsAborted or os.path.lexists(path):
+        raise RuntimeError("Windows couldn't move it to the Recycle Bin. A file in it may be open.")
+    return bin_info().i64NumItems > before
+
+
+def bin_info(drive="C:\\"):
+    info = SHQUERYRBINFO(cbSize=ctypes.sizeof(SHQUERYRBINFO))
+    ctypes.windll.shell32.SHQueryRecycleBinW(drive, ctypes.byref(info))  # leaves zeros if it fails
+    return info
+
+
+def bin_size(drive="C:\\"):
+    return bin_info(drive).i64Size
+
+
+def empty_bin(drive="C:\\"):
+    if bin_size(drive) == 0:
+        return
+    code = ctypes.windll.shell32.SHEmptyRecycleBinW(None, drive, 0x1 | 0x2 | 0x4)  # no confirmation, progress or sound: we already asked
+    if code:
+        raise RuntimeError("Windows couldn't empty the Recycle Bin. Try it from the desktop.")
+
+
+def clean_one(item, home):
+    """Returns (result, freed bytes, note)."""
+    path, method, note = item["path"], item["method"], None
+    if method == "bin":
+        before = bin_size()
+        empty_bin()
+        return "deleted", max(0, before - bin_size()), None
+    # Last line of defence, whatever the plan says.
+    if not path.lower().startswith(home.lower() + "\\") or os.path.realpath(path).lower() != path.lower():
+        raise RuntimeError("Skipped, because it isn't a normal folder in your user folder.")
+    if method == "recycle":
+        if not recycle(path):
+            return "deleted", item["size"], "Windows deleted this for good instead of moving it to the Recycle Bin."
+        return "recycled", 0, None
+    if method in ("old", "files"):
+        freed, kept = delete_files(path, DAY if method == "old" else 0)
+        if kept:
+            note = f"Kept {kept:,} new or in-use item{'s' if kept != 1 else ''}."
+        return ("deleted" if freed or not kept else "kept"), freed, note
+    before = shutil.disk_usage(path[:3]).free
+    if method == "folder":
+        delete_folder(path)
+    else:
+        run_command(method, path)
+    # Other apps write to the disk meanwhile, so never claim more than the scan saw.
+    return "deleted", min(item["size"], max(0, shutil.disk_usage(path[:3]).free - before)), None
+
+
+class History:
+    """One JSON line before each item and one after, so a crash still leaves a trace."""
+
+    def __init__(self, file):
+        self.file = Path(file)
+
+    def write(self, **entry):
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.file, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+
+    def read(self):
+        """Newest first."""
+        entries = {}
+        if self.file.is_file():
+            for line in self.file.read_text("utf-8").splitlines():
+                try:
+                    e = json.loads(line)
+                    entries.setdefault(e["id"], {}).update(e)
+                except (ValueError, KeyError):
+                    continue  # a line cut short by a crash
+        return list(entries.values())[::-1]
+
+
+def clean(items, home, history, progress):
+    for item in items:
+        progress["current"] = item["title"]
+        entry = {"id": uuid.uuid4().hex, "time": time.time(), "result": "interrupted", "freed": 0, "note": None,
+                 **{k: item[k] for k in ("path", "title", "size", "kind")}}
+        history.write(**entry)  # if this fails, nothing is deleted without a record
+        try:
+            result, freed, note = clean_one(item, home)
+        except subprocess.TimeoutExpired:
+            result, freed, note = "failed", 0, "The clean command took longer than 10 minutes, so it was stopped."
+        except Exception as e:
+            result, freed, note = "failed", 0, str(e)
+        entry.update(result=result, freed=freed, note=note)
+        history.write(id=entry["id"], result=result, freed=freed, note=note)
+        progress["results"].append(entry)

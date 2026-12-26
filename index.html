@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeStorage</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='1' y='6' width='22' height='12' rx='3' fill='%23257de0'/%3E%3Crect x='13' y='6' width='10' height='12' rx='3' fill='%23cfd9e2'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --plane: #eef2f5; --surface: #fff; --ink: #15202b; --muted: #556270; --line: #d6dfe6; --track: #dbe3ea; --hover: #f4f7f9;
+  --safe: #08701b; --review: #8a5300; --keep: #556270; --unknown: #1b64be; --bad: #b3261e; --on-bad: #fff; --bar: #257de0;
+  --windows: #257de0; --apps: #f47230; --games: #00b894; --dev: #f2a600; --cache: #ee7fac; --media: #008a17; --docs: #6a4ce2; --other: #98a4b0;
+  --head: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --plane: #12171d; --surface: #1b2129; --ink: #e9eef3; --muted: #a0acb9; --line: #303a45; --track: #2b343e; --hover: #232b35;
+  --safe: #57c868; --review: #f0b04a; --keep: #a0acb9; --unknown: #7bb5f5; --bad: #ff8a80; --on-bad: #2b0b08; --bar: #338ced;
+  --windows: #338ced; --apps: #e76624; --games: #00a888; --dev: #d28e05; --cache: #e24d8b; --media: #0aac23; --docs: #9887ef; --other: #6f7c89;
+} }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--plane); color: var(--ink); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+:focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; border-radius: 4px; }
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+h1, h2, h3 { font-family: var(--head); font-weight: 600; line-height: 1.15; }
+h1 { font-size: 42px; letter-spacing: -.01em; }
+h2 { font-size: 24px; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+header .wrap { display: flex; align-items: center; gap: 28px; height: 68px; }
+.brand { font: 600 19px var(--head); }
+nav { display: flex; gap: 4px; flex: 1; min-width: 0; }
+nav a { color: var(--muted); text-decoration: none; padding: 7px 11px; border-radius: 6px; white-space: nowrap; }
+#when { white-space: nowrap; }
+nav a:hover { color: var(--ink); }
+nav a[aria-current] { color: var(--ink); background: var(--track); }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 6px; background: var(--ink); color: var(--plane); font-weight: 600; }
+.btn:hover { opacity: .88; }
+.btn.quiet { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); font-weight: 400; }
+.btn.quiet:hover { background: var(--hover); opacity: 1; }
+main.wrap { padding-top: 28px; padding-bottom: 72px; }
+.error { display: flex; gap: 10px; color: var(--bad); padding: 12px 0; }
+
+/* the drive */
+.drive { display: flex; gap: 2px; height: 44px; margin: 24px 0 20px; }
+.drive > * { min-width: 2px; border-radius: 4px; transition: opacity .15s; }
+.drive.dim > :not(.on) { opacity: .28; }
+.free { background: var(--track); display: flex; align-items: center; padding-left: 12px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 14px; margin: 0 -10px; }
+.legend button { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; }
+.legend button:hover, .legend [aria-expanded=true] { background: var(--track); }
+.sw { width: 12px; height: 12px; border-radius: 3px; }
+.where { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.where h3 { font-size: 17px; margin-bottom: 8px; }
+
+/* lists */
+.panel { background: var(--surface); border-radius: 10px; overflow: hidden; margin-top: 16px; }
+.row { display: grid; align-items: center; gap: 16px; width: 100%; padding: 11px 18px; }
+.row + .row, .panel > * + * { border-top: 1px solid var(--line); }
+button.row:hover, summary:hover, .item:hover { background: var(--hover); }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.meter i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--bar); }
+.where .row { grid-template-columns: minmax(0, 1fr) 180px 80px; padding: 7px 10px; margin: 0 -10px; width: calc(100% + 20px); border: 0; border-radius: 6px; }
+.where .row:hover { background: var(--track); }
+.right { text-align: right; }
+
+/* advice */
+.advice { margin-top: 52px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.tabs button { display: flex; align-items: center; gap: 9px; padding: 9px 14px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); }
+.tabs button:hover { background: var(--hover); }
+.tabs [aria-pressed=true] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+.v-safe { color: var(--safe); } .v-review { color: var(--review); } .v-keep { color: var(--keep); } .v-unknown, .v-mixed { color: var(--unknown); }
+summary { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 18px; gap: 14px; align-items: center; padding: 12px 18px; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary .chev { transition: transform .15s; color: var(--muted); }
+details[open] .chev { transform: rotate(90deg); }
+.body { padding: 2px 18px 18px 50px; }
+dl { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px 16px; max-width: 76ch; }
+dt { color: var(--muted); }
+dd { overflow-wrap: anywhere; }
+.acts { display: flex; gap: 8px; margin-top: 14px; }
+.sub { margin-top: 14px; }
+.sub .row { padding: 5px 0; }
+.ib { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+.ib:hover { background: var(--track); color: var(--ink); }
+
+.pick { display: grid; grid-template-columns: 44px minmax(0, 1fr); }
+.pick > label, .box { display: grid; place-items: center; cursor: pointer; }
+.pick > label { height: 68px; padding-left: 10px; }
+input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--bar); cursor: pointer; margin: 0; }
+.pick summary { padding-left: 8px; }
+.pick .body { padding-left: 40px; }
+.tag { font-size: 13px; color: var(--muted); }
+.sub .row { grid-template-columns: 22px minmax(0, 1fr) 80px 34px 34px; }
+.gone { opacity: .55; }
+#bar { position: sticky; bottom: 16px; display: flex; align-items: center; gap: 12px; margin-top: 20px; padding: 12px 14px 12px 20px; background: var(--ink); color: var(--plane); border-radius: 10px; }
+#bar span { flex: 1; }
+#bar .btn { background: var(--plane); color: var(--ink); }
+#bar .plain { padding: 8px 10px; } #bar .plain:hover { text-decoration: underline; }
+dialog { margin: auto; width: min(640px, calc(100vw - 24px)); max-height: 86vh; padding: 0; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); }
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgb(10 16 22 / .55); }
+.dhead { padding: 24px 26px 14px; } .dhead p { margin-top: 6px; color: var(--muted); }
+.dbody { overflow: auto; padding: 0 26px; }
+.dbody h3 { display: flex; align-items: center; gap: 9px; font-size: 16px; padding-top: 14px; }
+.dbody ul { list-style: none; padding: 6px 0 8px; }
+.dbody li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+.dbody li p { grid-column: 1 / -1; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.dfoot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 16px 26px 22px; border-top: 1px solid var(--line); }
+.btn.danger { background: var(--bad); color: var(--on-bad); }
+.done { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; margin: 6px 0 18px; } .done i { display: block; height: 100%; background: var(--bar); transition: width .3s; }
+.hist div.row { grid-template-columns: 18px minmax(0, 1fr) 150px 80px 120px; }
+.v-failed { color: var(--bad); }
+
+.since { display: flex; align-items: center; gap: 10px; }
+select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.grew { margin-top: 36px; }
+.grew .item { grid-template-columns: 18px 18px minmax(0, 1fr) 130px 140px 90px 84px 34px; }
+.meter.less i { background: var(--other); }
+.link { text-decoration: underline; color: var(--ink); }
+
+.goal { margin-top: 24px; padding: 20px; background: var(--surface); border-radius: 10px; }
+.goal form { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font: 600 20px var(--head); }
+.goal input { width: 92px; font: inherit; color: var(--ink); background: var(--plane); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.goal form .btn { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 15px; }
+.goal h3 { font-size: 18px; margin-top: 20px; }
+.goal .row { grid-template-columns: 18px minmax(0, 1fr) 80px 34px; padding: 9px 0; gap: 14px; }
+.goal .list { margin: 10px 0 16px; border-top: 1px solid var(--line); }
+
+.tools { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.tools + .panel { margin-top: 12px; }
+.find { position: relative; flex: 0 1 300px; }
+#found { flex: 1; }
+.tools .plain:hover { color: var(--ink); text-decoration: underline; }
+.find svg { position: absolute; left: 11px; top: 10px; color: var(--muted); pointer-events: none; }
+.find input { width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px 7px 38px; }
+.all { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; font-size: 13px; color: var(--muted); }
+.all label { display: contents; cursor: pointer; }
+.all input { justify-self: center; margin-left: 10px; }
+.all span { padding: 9px 8px; }
+.sort { display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; }
+.sort:hover { color: var(--ink); text-decoration: underline; }
+.sort svg { width: 13px; height: 13px; transform: rotate(90deg); }
+.sort svg.up { transform: rotate(-90deg); }
+.right .sort { justify-content: flex-end; }
+#bar .hint { flex: none; font-size: 13px; opacity: .7; }
+kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; white-space: nowrap; }
+
+/* projects */
+.age { margin-top: 36px; }
+.age .all, .age summary { grid-template-columns: minmax(0, 1fr) 120px 100px 80px 18px; gap: 14px; }
+.age .all { grid-template-columns: 44px minmax(0, 1fr) 120px 100px 80px 36px; }
+.age .all span { padding: 9px 0; } .age .all label span { margin-left: -6px; }
+.choice { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 4px 10px; margin-top: 16px; cursor: pointer; }
+.choice input { margin-top: 3px; }
+.parts .row { grid-template-columns: minmax(0, 1fr) 80px; padding: 5px 0; }
+.warn { color: var(--bad) !important; display: flex; gap: 8px; align-items: flex-start; } .warn svg { width: 16px; height: 16px; margin-top: 2px; }
+
+/* explore */
+.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.top .tabs { margin: 0; }
+.strata { margin: 22px 0 8px; }
+.layer { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; align-items: center; padding: 3px 0; }
+.layer > button { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); }
+.layer > button:hover { color: var(--ink); text-decoration: underline; }
+.layer:last-child > button { color: var(--ink); font-weight: 600; }
+.strip { display: flex; gap: 2px; height: 14px; }
+.strip > * { min-width: 1px; border-radius: 3px; background: var(--track); }
+.layer:last-child .strip { height: 44px; }
+.layer:last-child .strip > button { background: var(--bar); }
+.layer:last-child .strip > button:hover { opacity: .75; }
+.strip > .on { background: var(--ink); }
+.strip > .hole { background: var(--track); }
+.about { display: flex; gap: 12px; margin-top: 18px; max-width: 80ch; }
+.item { display: grid; grid-template-columns: 18px 18px minmax(0, 1fr) 130px 140px 78px 84px 34px; gap: 14px; align-items: center; padding: 7px 12px 7px 18px; }
+.item > button.name:hover { text-decoration: underline; }
+.head { font-size: 13px; color: var(--muted); }
+.head:hover { background: none; }
+.chip { display: flex; align-items: center; gap: 7px; font-size: 13px; white-space: nowrap; }
+.chip svg { width: 16px; height: 16px; }
+
+/* scanning */
+.scan { padding: 48px 0; max-width: 62ch; }
+.scan p { margin-top: 12px; }
+.scan .btn { margin-top: 24px; }
+.sweep { height: 44px; border-radius: 4px; background: var(--track); margin: 28px 0 8px; overflow: hidden; }
+.sweep i { display: block; width: 22%; height: 100%; background: var(--bar); border-radius: 4px; animation: sweep 2.2s ease-in-out infinite alternate; }
+@keyframes sweep { to { transform: translateX(355%); } }
+#tip { position: fixed; z-index: 9; pointer-events: none; background: var(--ink); color: var(--plane); padding: 6px 10px; border-radius: 6px; font-size: 13px; max-width: 320px; }
+#toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--plane); padding: 10px 16px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .sweep i { animation: none; width: 100%; opacity: .5; } }
+@media (max-width: 860px) {
+  .legend { grid-template-columns: repeat(2, 1fr); }
+  .goal .row { gap: 10px; }
+  .item, .grew .item { grid-template-columns: 18px 18px minmax(0, 1fr) 84px 34px; } .item > .opt { display: none; }
+  .hist div.row { grid-template-columns: 18px minmax(0, 1fr) 80px; } .hist .opt { display: none; }
+  .layer { grid-template-columns: 1fr; gap: 4px; } #when, #bar .hint { display: none; }
+  .age summary { grid-template-columns: minmax(0, 1fr) 80px 18px; } .age .all { grid-template-columns: 44px minmax(0, 1fr) 80px 36px; } .age .opt { display: none; }
+  nav { overflow-x: auto; scrollbar-width: none; }
+}
+@media (max-width: 560px) {
+  .wrap { padding: 0 16px; } h1 { font-size: 30px; } header .wrap { gap: 12px; } .brand { display: none; } nav { gap: 0; } nav a { padding: 7px 6px; font-size: 14px; white-space: nowrap; } #rescan { font-size: 0; gap: 0; padding: 9px; }
+  .legend { grid-template-columns: 1fr; } .where .row { grid-template-columns: minmax(0, 1fr) 80px; } .where .meter { display: none; }
+  dl { grid-template-columns: 1fr; } dd { margin-bottom: 8px; } .pick .body { padding-left: 8px; } .sub .row { grid-template-columns: 22px minmax(0, 1fr) 70px 30px 30px; gap: 8px; } .item { gap: 10px; padding-left: 12px; }
+}
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></symbol>
+  <symbol id="safe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.7-5"/></symbol>
+  <symbol id="review" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="keep" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="unknown" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.5-4.5"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.500h6V7M6 7l1 13h10l1-13M10 11v5.500M14 11v5.500"/></symbol>
+  <symbol id="restore" viewBox="0 0 24 24"><path d="M4 9h10.500a5.500 5.500 0 0 1 0 11H8M4 9l4.500-4.500M4 9l4.500 4.500"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4L3 9.500M3 4v5.500h5.500M4 13a8 8 0 0 0 14.300 4l2.700-2.500M21 20v-5.500h-5.500"/></symbol>
+  <symbol id="open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.500v5.500M12 16.500v.01"/></symbol>
+</svg>
+<header><div class="wrap">
+  <span class="brand">FreeStorage</span>
+  <nav aria-label="Pages"><a href="#overview">Overview</a><a href="#grew">What grew</a><a href="#clean">Clean up</a><a href="#projects">Projects</a><a href="#explore">Explore</a><a href="#history">History</a></nav>
+  <span id="when" class="muted"></span>
+  <button id="rescan" class="btn quiet"><svg class="i"><use href="#refresh"/></svg>Scan again</button>
+</div></header>
+<main class="wrap" id="app" tabindex="-1" style="outline:0"></main>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<div id="tip" hidden></div><div id="toast" role="status" hidden></div>
+<script>
+const TOKEN = "{{TOKEN}}", $ = s => document.querySelector(s), app = $("#app");
+const CATS = { windows: "Windows", apps: "Apps", games: "Games", dev: "Developer tools", cache: "Caches and temp", media: "Photos and media", docs: "Documents", other: "Other" };
+const VERDICTS = {
+  safe: ["Safe to clean", "Apps rebuild or no longer need these. Quick to clear, with little to lose."],
+  review: ["Review first", "Often removable, but only you know if you still need them."],
+  unknown: ["Worth a look", "Large folders FreeStorage has no specific advice for."],
+  keep: ["Keep", "Windows or your apps depend on these. Don't delete them by hand."],
+};
+let data, view = { cat: null, verdict: "safe", sort: "size", up: false }, cache = {}, poll;
+const picked = new Map();  // path -> size
+
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+const icon = (id, cls = "") => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const size = b => { const u = ["bytes", "KB", "MB", "GB", "TB"]; let i = 0; while (b >= 1000 && i < 4) { b /= 1024; i++; } return `${i && b < 100 ? b.toFixed(1) : Math.round(b)} ${u[i]}`; };
+const signed = b => (b < 0 ? "\u2212" : "+") + size(Math.abs(b));
+const day = t => new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const pct = (a, b) => { const p = 100 * a / (b || 1); return p < 1 ? "under 1%" : Math.round(p) + "%"; };
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
+const parentOf = p => p.slice(0, p.lastIndexOf("\\")), base = p => p.slice(p.lastIndexOf("\\") + 1);
+const label = p => p === data.scan.root ? `Drive ${p}` : base(p);
+const go = p => "#explore=" + encodeURIComponent(p);
+const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "just now" : m < 60 ? `${plural(m, "minute")} ago` : m < 1440 ? `${plural(Math.round(m / 60), "hour")} ago` : `${plural(Math.round(m / 1440), "day")} ago`; };
+
+async function api(path, opts = {}) {
+  let r;
+  try { r = await fetch("/api/" + path, { ...opts, headers: { "X-Token": TOKEN } }); }
+  catch { throw Error("FreeStorage has stopped. Start it again, then reload this page."); }
+  if (r.status === 403) throw Error("FreeStorage was restarted. Reload this page.");
+  const j = await r.json();
+  if (!r.ok) throw Error(j.error);
+  return j;
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 5000); }
+const folder = async p => cache[p] ??= await api("folder?path=" + encodeURIComponent(p));
+
+/* ---------- pages ---------- */
+function scanning() {
+  const sorting = data.stage === "sorting";
+  app.innerHTML = `<div class="scan"><h1>${sorting ? "Sorting your files" : "Reading your drive"}</h1><div class="sweep"><i></i></div>
+    <p class="muted num" id="secs"></p><p>${sorting ? "Grouping files and matching them with advice. Almost done." : "If Windows asks to allow WizTree, choose Yes. It needs permission to read the whole drive. Nothing is changed or deleted."}</p></div>`;
+  secs();
+}
+const secs = () => { if ($("#secs")) $("#secs").textContent = `${plural(Math.round(data.elapsed), "second")} so far. This usually takes one to two minutes.`; };
+function empty() {
+  app.innerHTML = `<div class="scan"><h1>See what fills your drive</h1><p>FreeStorage reads the drive, shows what takes up space and explains what you can clean. Nothing is removed until you choose it and confirm.</p>
+    ${data.wiztree ? `<button class="btn" data-scan>${icon("refresh")}Scan this laptop</button>` : `<p class="error">${icon("alert")}WizTree isn't installed. Install it from diskanalyzer.com, then restart FreeStorage.</p>`}</div>`;
+}
+const errorLine = () => data.error ? `<p class="error" role="alert">${icon("alert")}${esc(data.error)}</p>` : "";
+
+function overview() {
+  const s = data.scan, cats = s.categories.map(c => c.id === "other" ? { ...c, size: c.size + s.unlisted } : c);
+  const open = cats.find(c => c.id === view.cat);
+  app.innerHTML = `${errorLine()}<h1>${size(s.free)} free of ${size(s.capacity)}</h1>${data.earlier.length ? `<p class="muted" style="margin-top:10px"><a class="link" href="#grew">See what grew</a> since your previous scan.</p>` : ""}
+    <div class="drive ${open ? "dim" : ""}">${cats.map(c => `<button data-cat="${c.id}" class="${open === c ? "on" : ""}" style="flex:${c.size} 0 0;background:var(--${c.id})" aria-label="${CATS[c.id]}, ${size(c.size)}" data-tip="${CATS[c.id]}: ${size(c.size)}, ${pct(c.size, s.capacity)} of the drive"></button>`).join("")}
+      <div class="free" style="flex:${s.free} 0 0" data-tip="Free: ${size(s.free)}, ${pct(s.free, s.capacity)} of the drive">Free</div></div>
+    <div class="legend">${cats.map(c => `<button data-cat="${c.id}" aria-expanded="${open === c}"><span class="sw" style="background:var(--${c.id})"></span><span>${CATS[c.id]}</span><span class="num muted">${size(c.size)}</span></button>`).join("")}</div>
+    ${open ? `<section class="where"><h3>Largest in ${CATS[open.id]}</h3>${open.groups.slice(0, 10).map(([p, n, title]) => `<button class="row" data-go="${esc(p)}"><span><span class="name" style="display:block">${esc(title)}</span><span class="path" style="display:block" data-tip="${esc(p)}">${esc(p)}</span></span><span class="meter"><i style="width:${100 * n / open.groups[0][1]}%;background:var(--${open.id})"></i></span><span class="num right">${size(n)}</span></button>`).join("")}</section>` : ""}
+    <section class="advice"><div class="top"><div><h2>${size(s.safe)} is safe to clean</h2><p class="muted" style="margin-top:6px">These take the most space. Nothing is removed until you choose it and confirm.</p></div><button class="btn" data-href="#clean">Choose what to clean</button></div>
+      <div class="panel">${groups("safe").slice(0, 5).map(g => `<button class="row" style="grid-template-columns:18px minmax(0,1fr) auto" data-href="#clean">${icon("safe", "v-safe")}<span><span class="name" style="display:block">${esc(g.title)}</span><span class="path" style="display:block">${esc(g.what)}</span></span><span class="num">${size(g.size)}</span></button>`).join("") || `<p class="row muted">Nothing to clean right now.</p>`}</div></section>`;
+}
+const changed = () => data.scan.changed ? `<p class="muted" style="margin-top:10px">You have cleaned since this scan, so sizes are out of date. <button data-scan style="text-decoration:underline;color:var(--ink)">Scan again</button></p>` : "";
+async function cleanPage() {
+  const s = data.scan;
+  app.innerHTML = `${errorLine()}<h1>Clean up</h1><p class="muted" style="margin-top:10px">Tick what you want to remove. You see the full list before anything happens.</p>${changed()}
+    <section class="goal" aria-label="Free-space goal"><form><label for="gb">Free up</label><input id="gb" type="number" min="1" max="${Math.floor(s.capacity / GB)}" step="1" required inputmode="numeric" value="${view.gb ?? ""}" placeholder="20"><span>GB</span><button class="btn">Find the shortest list</button></form>${goalResult()}</section>
+    <div class="tabs" style="margin-top:32px">${Object.keys(VERDICTS).map(v => `<button data-verdict="${v}" aria-pressed="${view.verdict === v}">${icon(v, "v-" + v)}${VERDICTS[v][0]}<span class="muted num">${v === "safe" ? size(s.safe) : groups(v).length}</span></button>`).join("")}</div>
+    <p class="muted" style="margin-top:14px">${VERDICTS[view.verdict][1]}</p>
+    ${tools()}<div class="panel">${groups(view.verdict).some(g => g.items.some(a => a.can)) ? `<div class="all"><label><input type="checkbox" data-all><span>Select all</span></label></div>` : ""}${groups(view.verdict).map(advice).join("") || `<p class="row muted">Nothing here right now.</p>`}</div>`;
+}
+async function historyPage() {
+  const { items: log } = await api("history"), freed = log.reduce((n, e) => n + e.freed, 0), moved = log.some(e => e.result === "recycled");
+  app.innerHTML = `${errorLine()}<div class="top"><h1>History</h1>${moved ? `<button class="btn quiet" data-bin>${icon("trash")}Open Recycle Bin</button>` : ""}</div>
+    <p class="muted" style="margin-top:10px">${log.length ? `Everything FreeStorage has removed on this laptop, newest first. ${freed ? `${size(freed)} freed so far.` : ""}` : "Everything FreeStorage removes is listed here."}</p>
+    ${log.length ? tools() : ""}<div class="panel hist">${log.map(logRow).join("") || `<p class="row muted">Nothing removed yet.</p>`}</div>`;
+}
+const AGES = [["Over a year ago", 365], ["6 to 12 months ago", 182], ["1 to 6 months ago", 30], ["In the last month", -Infinity]];
+async function projectsPage() {
+  const { items } = cache.projects ??= await api("projects");
+  if (!items) {
+    app.innerHTML = `${errorLine()}<div class="scan"><h1>Projects</h1><p>Your last scan was made before FreeStorage could recognise projects. Scan again to see which ones you have stopped working on.</p><button class="btn" data-scan>${icon("refresh")}Scan again</button></div>`;
+    return;
+  }
+  const days = p => (Date.now() - new Date(p.worked.replaceAll("/", "-") + "T00:00")) / 864e5, sum = l => l.reduce((n, i) => n + i.size, 0);
+  const by = AGES.map(([title, from], n) => [title, items.filter(p => days(p) >= from && (!n || days(p) < AGES[n - 1][1])).map(p => ({ ...p, can_free: sum(p.parts) })).sort((a, b) => b.can_free - a.can_free || b.size - a.size)]);
+  const old = [...by[0][1], ...by[1][1]], free = old.reduce((n, p) => n + p.can_free, 0);
+  const date = p => new Date(p.worked.replaceAll("/", "-") + "T00:00").toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+  const row = p => `<div class="pick">${p.parts.length ? `<label><input type="checkbox" data-row="parts" data-pick="${esc(JSON.stringify(p.parts.map(q => [q.path, q.size])))}" aria-label="Select what can be rebuilt in ${esc(p.name)}, ${size(p.can_free)}"></label>` : `<span></span>`}<details><summary><span><span class="name" style="display:block">${esc(p.name)}</span><span class="path" style="display:block" data-tip="${esc(p.path)}">${esc(parentOf(p.path) + "\\")}</span></span><span class="opt num muted">${date(p)}</span><span class="num right">${p.can_free ? size(p.can_free) : ""}</span><span class="opt num right muted">${size(p.size)}</span>${icon("chev", "chev")}</summary>
+    <div class="body">${p.parts.length ? `<p class="muted">Tick the box on the left to remove only these. Your own files stay.</p><div class="sub parts">${p.parts.map(q => `<div class="row"><span><span class="name" style="display:block" data-tip="${esc(q.path)}">${esc(q.path.slice(p.path.length + 1))}</span><span class="path" style="display:block">${esc(q.effect)}</span></span><span class="num right">${size(q.size)}</span></div>`).join("")}</div>` : `<p class="muted">Nothing in this project can be rebuilt.</p>`}
+      ${p.can ? `<label class="choice"><input type="checkbox" data-row="whole" data-pick="${esc(JSON.stringify([[p.path, p.size]]))}"><span>Move the whole project to the Recycle Bin, ${size(p.size)}<span class="path" style="display:block;white-space:normal">Includes your own files. Before you confirm, FreeStorage checks for work that isn't saved anywhere else.</span></span></label>` : `<p class="muted" style="margin-top:14px">The whole project can't be moved from here. ${esc(p.why || "")}</p>`}
+      <div class="acts"><button class="btn quiet" data-go="${esc(p.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(p.path)}">${icon("open")}Show in File Explorer</button></div></div></details></div>`;
+  app.innerHTML = `${errorLine()}<h1>${free ? `${size(free)} to win back in old projects` : "Projects"}</h1>
+    <p class="muted" style="margin-top:10px;max-width:80ch">${old.length ? `You haven't worked on ${plural(old.length, "project")} for 6 months or more. ` : ""}Dates come from your last edit or commit, so installs and builds don't count.</p>${changed()}
+    ${items.length ? tools() : `<div class="panel"><p class="row muted">No coding projects over 1 MB were found in your user folder.</p></div>`}
+    ${by.filter(([, l]) => l.length).map(([title, l]) => `<section class="age"><h2>${title}</h2><p class="muted" style="margin-top:4px">${plural(l.length, "project")}, ${size(sum(l))} in all</p>
+      <div class="panel"><div class="all"><label><input type="checkbox" data-all ${l.some(p => p.parts.length) ? "" : "disabled"}><span>Select everything that can be rebuilt</span></label><span class="opt">Last worked on</span><span class="right">Can rebuild</span><span class="opt right">Total</span><span></span></div>${l.map(row).join("")}</div></section>`).join("")}`;
+}
+const RESULT = { deleted: ["trash", "Deleted"], recycled: ["restore", "In Recycle Bin"], kept: ["safe", "Nothing removed"], failed: ["alert", "Not removed"], interrupted: ["alert", "Interrupted"] };
+const amount = e => e.result === "recycled" ? e.size : e.freed;
+function logRow(e) {
+  const [i, word] = RESULT[e.result] || RESULT.failed;
+  return `<div class="row">${icon(i, e.result === "failed" || e.result === "interrupted" ? "v-failed" : "muted")}<span><span class="name" style="display:block">${esc(e.title)}</span><span class="path" style="display:block" data-tip="${esc(e.path)}">${esc(e.note || e.path)}</span></span><span class="opt">${e.result === "recycled" ? "To Recycle Bin" : word}</span><span class="num right">${amount(e) ? size(amount(e)) : ""}</span><span class="opt num right muted">${day(e.time)}</span></div>`;
+}
+const groups = verdict => byKind(data.scan.advice.filter(a => a.verdict === verdict && !a.gone));
+function byKind(list) {  // same kind of thing in many places becomes one line
+  const by = {};
+  for (const a of list) (by[a.verdict === "unknown" ? a.path : a.title] ??= []).push(a);
+  return Object.values(by).map(items => ({ ...items[0], items, size: items.reduce((n, a) => n + a.size, 0) })).sort((a, b) => b.size - a.size);
+}
+function advice(g) {
+  const many = g.items.length > 1;
+  const can = g.items.filter(a => a.can);
+  return `<div class="pick">${can.length ? `<label><input type="checkbox" data-row="group" data-pick="${esc(JSON.stringify(can.map(a => [a.path, a.size])))}" aria-label="Select ${esc(g.title)}, ${size(g.size)}"></label>` : `<span></span>`}<details><summary>${icon(g.verdict, "v-" + g.verdict)}<span><span class="name" style="display:block">${esc(g.title)}</span><span class="path" style="display:block">${many ? plural(g.items.length, "place") : esc(g.path)}</span></span><span class="num">${can.length || g.verdict === "keep" ? "" : `<span class="tag" style="margin-right:14px">${g.why?.startsWith("Choose items") ? "Pick items inside" : "Do it yourself"}</span>`}${size(g.size)}</span>${icon("chev", "chev")}</summary>
+    <div class="body"><dl><dt>What it is</dt><dd>${esc(g.what)}</dd><dt>If you remove it</dt><dd>${esc(g.effect)}</dd><dt>${can.length ? "Or do it yourself" : "How to clean"}</dt><dd>${esc(g.how)}</dd>${g.kept ? `<dt>Kept for now</dt><dd>${size(g.kept)} from the last day, which apps may still need.</dd>` : ""}${many ? "" : `<dt>Last changed</dt><dd>${esc(g.modified.replaceAll("/", "-"))}</dd>`}</dl>
+    ${many ? `<div class="sub">${g.items.map(a => `<div class="row">${box(a)}<span class="path" data-tip="${esc(a.path)}">${esc(a.path)}</span><span class="num right">${size(a.size)}</span>${goIcon(a.path)}${openIcon(a.path)}</div>`).join("")}</div>`
+      : `<div class="acts"><button class="btn quiet" data-go="${esc(g.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(g.path)}">${icon("open")}Show in File Explorer</button></div>`}</div></details></div>`;
+}
+const box = i => i.can && !i.gone ? `<span class="box"><input type="checkbox" data-row="item" data-pick="${esc(JSON.stringify([[i.path, i.size]]))}" aria-label="Select ${esc(base(i.path))}, ${size(i.size)}"></span>` : `<span></span>`;
+const openIcon = p => `<button class="ib" data-open="${esc(p)}" aria-label="Show ${esc(base(p))} in File Explorer" data-tip="Show in File Explorer">${icon("open")}</button>`;
+const goIcon = p => `<button class="ib" data-go="${esc(p)}" aria-label="Explore ${esc(base(p))}" data-tip="Explore">${icon("chev")}</button>`;
+
+const modes = on => `<div class="tabs"><button data-href="#explore" aria-pressed="${on === 0}">${icon("folder")}Folders</button><button data-href="#files" aria-pressed="${on === 1}">${icon("file")}Largest files</button></div>`;
+function rowName(i, showPath) {
+  const name = i.rest ? `Smaller changes in ${i.name}` : i.own ? i.title : i.name;
+  const note = i.cleaned ? "You cleaned this. " : i.new ? "New. " : "";
+  return `${esc(name)}${showPath ? `<span class="path" style="display:block" data-tip="${esc(i.path)}">${note}${esc(i.own ? i.path : parentOf(i.path) + "\\")}</span>` : ""}`;
+}
+const sorted = items => [...items].sort((a, b) => (view.up ? 1 : -1) * (view.sort === "size" ? a.size - b.size : view.sort === "name" ? b.name.localeCompare(a.name, undefined, { numeric: true }) : a.modified.localeCompare(b.modified)));
+const tools = () => `<div class="tools"><label class="find">${icon("unknown")}<input id="find" type="search" placeholder="Filter this list" aria-label="Filter this list" value="${esc(view.find || "")}"></label><span id="found" class="muted" role="status"></span><button class="plain muted" data-keys>Shortcuts</button></div>`;
+function table(items, max, showPath, change) {
+  const by = (key, text) => change ? text : `<button class="sort" data-sort="${key}" aria-label="Sort by ${text.toLowerCase()}${view.sort !== key ? "" : key === "name" ? view.up ? ", Z to A" : ", A to Z" : view.up ? ", ascending" : ", descending"}">${text}${view.sort === key ? icon("chev", view.up ? "up" : "") : ""}</button>`;
+  return `<div class="panel"><div class="item head">${items.some(i => i.can && !i.gone) ? `<span class="box"><input type="checkbox" data-all aria-label="Select all"></span>` : "<span></span>"}<span></span><span>${by("name", "Name")}</span><span class="opt">Advice</span><span class="opt"></span><span class="right">${change || by("size", "Size")}</span><span class="opt right">${change ? "Now" : by("modified", "Changed")}</span><span></span></div>${items.map(i => `<div class="item ${i.gone ? "gone" : ""}">${box(i)}${icon(i.folder ? "folder" : "file", "muted")}
+    ${i.folder && !i.missing ? `<button class="name" data-go="${esc(i.path)}">${rowName(i, showPath)}</button>` : `<span class="name">${rowName(i, showPath)}</span>`}
+    <span class="opt chip ${i.gone ? "muted" : i.verdict ? "v-" + i.verdict : "muted"}" data-tip="${esc(i.can || !i.why ? i.title || "" : i.why)}">${i.gone ? icon("trash") + "Cleaned" : i.verdict ? i.verdict === "mixed" ? icon("unknown") + "Look inside" : icon(i.verdict) + VERDICTS[i.verdict][0] : i.can ? "Your files" : "No advice"}</span>
+    <span class="opt meter ${i.delta < 0 ? "less" : ""}"><i style="width:${100 * Math.abs(change ? i.delta : i.size) / max}%"></i></span><span class="num right">${change ? signed(i.delta) : size(i.size)}</span><span class="opt num right muted">${!change ? esc(i.modified.slice(0, 7).replace("/", "-")) : i.missing ? "Gone" : size(i.size)}</span>${i.missing ? "<span></span>" : openIcon(i.path)}</div>`).join("")}</div>`;
+}
+async function explore(path) {
+  const root = data.scan.root;
+  if (path !== root && !data.scan) return;
+  let f = await folder(path).catch(e => { toast(e.message); return folder(root); });
+  if (!f.items.length && f.path !== root) f = await folder(parentOf(f.path));  // a file, or nothing big inside
+  const chain = [];
+  for (let p = f.path; ; p = parentOf(p)) { chain.unshift(p); if (p === root || !p) break; }
+  const layers = await Promise.all(chain.map(folder));
+  const strip = (l, next) => {
+    const big = l.items.filter(i => i.size > l.size / 400), rest = l.size - big.reduce((n, i) => n + i.size, 0);
+    return big.map(i => `<${next ? "span" : "button"} class="${i.path === next ? "on" : i.folder ? "" : "hole"}" style="flex:${i.size} 0 0" ${next ? "" : i.folder ? `data-go="${esc(i.path)}" aria-label="${esc(i.name)}, ${size(i.size)}"` : `data-open="${esc(i.path)}" aria-label="Show ${esc(i.name)} in File Explorer"`} data-tip="${esc(i.name)}: ${size(i.size)}"></${next ? "span" : "button"}>`).join("") + (rest > 0 ? `<span class="hole" style="flex:${rest} 0 0" data-tip="Smaller items: ${size(rest)}"></span>` : "");
+  };
+  const r = f.rule;
+  app.innerHTML = `<div class="top"><h1>${esc(label(f.path))}</h1>${modes(0)}</div>
+    <div class="strata">${layers.map((l, n) => `<div class="layer"><button data-go="${esc(l.path)}"><span class="name">${esc(label(l.path))}</span><span class="num">${size(l.size)}</span></button><div class="strip">${strip(l, chain[n + 1])}</div></div>`).join("")}</div>
+    ${r ? `<div class="about"><span class="v-${r.verdict}">${icon(r.verdict)}</span><p><strong>${VERDICTS[r.verdict][0]}.</strong> ${r.own ? "" : `Part of ${esc(r.title)}. `}${esc(r.what)} <span class="muted">If you remove it: ${esc(r.effect)}</span></p></div>` : ""}
+    ${changed()}${tools()}${table(sorted(f.items).slice(0, 200), f.items[0]?.size || 1)}
+    ${f.smaller > 0 || f.items.length > 200 ? `<p class="muted" style="margin-top:12px">${f.items.length > 200 ? `Showing 200 of ${f.items.length.toLocaleString()} items. ` : ""}${f.smaller > 0 ? `Items under 1 MB add up to ${size(f.smaller)}.` : ""}</p>` : ""}`;
+}
+async function files() {
+  const { items } = await api("biggest");
+  app.innerHTML = `<div class="top"><h1>Largest files</h1>${modes(1)}</div>${tools()}${table(sorted(items), items[0]?.size || 1, true)}`;
+}
+
+async function grewPage() {
+  const old = data.earlier;
+  if (!old.length) {
+    app.innerHTML = `${errorLine()}<div class="scan"><h1>What grew</h1><p>You have one scan so far. Scan again in a few days, and this page shows which folders and files took up more space.</p><button class="btn" data-scan>${icon("refresh")}Scan again</button></div>`;
+    return;
+  }
+  if (!old.includes(view.since)) view.since = old[0];
+  const c = cache["grew" + view.since] ??= await api("changes?since=" + view.since), least = size(c.least).replace(".0", "");
+  const same = Math.abs(c.used) < c.least;
+  const max = Math.max(...[...c.grew, ...c.shrank].map(i => Math.abs(i.delta)), 1);
+  const part = (title, items, head) => items.length ? `<section class="grew"><h2>${title}</h2>${table(items, max, true, head)}</section>` : "";
+  app.innerHTML = `${errorLine()}<div class="top"><h1>${same ? "Used space is about the same" : `${size(Math.abs(c.used))} ${c.used > 0 ? "more" : "less"} space used`}</h1>
+      <label class="since">Since <select id="since">${old.map(t => `<option value="${t}" ${t === view.since ? "selected" : ""}>${day(t)}</option>`).join("")}</select></label></div>
+    <p class="muted" style="margin-top:10px">Compared with your scan from ${ago(c.until)}. Changes under ${least} are left out.</p>${changed()}
+    ${part("Grew", c.grew, "Grew by")}${part("Shrank", c.shrank, "Shrank by")}
+    ${c.grew.length || c.shrank.length ? "" : `<div class="panel"><p class="row muted">Nothing changed by ${least} or more. Try an older scan, or scan again later.</p></div>`}`;
+}
+document.addEventListener("change", e => { if (e.target.id === "since") { view.since = +e.target.value; render(true).then(() => $("#since")?.focus()); } });
+
+/* ---------- choosing and cleaning ---------- */
+const GB = 2 ** 30;
+function goalResult() {
+  const g = view.goal; if (!g) return "";
+  const list = byKind(g.items), risky = g.items.filter(i => i.verdict !== "safe").length;
+  const row = (i, act) => `<div class="row">${icon(i.verdict, "v-" + i.verdict)}<span><span class="name" style="display:block">${esc(i.title)}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${i.items?.length > 1 ? plural(i.items.length, "place") : esc(i.path)}</span></span><span class="num right">${size(i.size)}</span>${act}</div>`;
+  return `<div role="status">${g.items.length ? `<h3>${plural(g.items.length, "item")} can free about ${size(g.total)}</h3><p class="muted" style="margin-top:4px">${!risky ? "All of it is safe to clean." : `${risky === g.items.length ? (risky === 1 ? "This" : "These") : `${risky} of these`} can be rebuilt, but the project needs a reinstall or a longer build first.${risky < g.items.length ? " The rest is safe to clean." : ""}`} Files in use are kept, so it may be a little less.</p>
+      <div class="list">${list.map(i => row(i, goIcon(i.path))).join("")}</div><button class="btn" data-goal>Review this list</button>` : ""}
+    ${g.short ? `<h3>${g.items.length ? `That is ${size(g.short)} short of your goal` : "Nothing can be cleaned automatically"}</h3><p class="muted" style="margin-top:4px">${g.ideas.length ? "These are the largest things only you can decide on. FreeStorage never picks them for you." : "There is nothing else large enough to suggest."}</p>${g.ideas.length ? `<div class="list">${g.ideas.map(i => row(i, goIcon(i.path))).join("")}</div>` : ""}` : ""}</div>`;
+}
+async function findGoal(gb) {
+  view.gb = gb; view.goal = await api("goal?bytes=" + Math.round(gb * GB));
+  await render(true);
+}
+document.addEventListener("submit", e => { if (e.target.closest(".goal")) { e.preventDefault(); findGoal(+$("#gb").value).catch(e => toast(e.message)); } });
+document.addEventListener("input", e => { if (e.target.id === "gb") view.gb = e.target.value; });
+const under = (p, q) => p.toLowerCase().startsWith(q.toLowerCase() + "\\");
+function sync() {  // ticks and the bar always follow `picked`
+  document.querySelectorAll("[data-pick]").forEach(b => {
+    const list = JSON.parse(b.dataset.pick), n = list.filter(([p]) => picked.has(p)).length;
+    b.checked = n === list.length; b.indeterminate = n > 0 && n < list.length;
+  });
+  document.querySelectorAll("[data-all]").forEach(b => {
+    const rows = rowBoxes(b.closest(".panel")), n = rows.filter(r => r.checked).length;
+    b.checked = !!n && n === rows.length; b.indeterminate = !b.checked && rows.some(r => r.checked || r.indeterminate);
+  });
+  $("#bar")?.remove();
+  if (!picked.size || data.stage) return;
+  const tops = [...picked].filter(([p]) => ![...picked.keys()].some(q => under(p, q)));
+  app.insertAdjacentHTML("beforeend", `<div id="bar"><span aria-live="polite">${plural(tops.length, "item")} selected, ${size(tops.reduce((n, [, b]) => n + b, 0))}</span><span class="hint">Shift-click selects a range</span><button class="plain" data-clear data-tip="Esc">Clear</button><button class="btn" data-review>Review</button></div>`);
+}
+const visible = b => b.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true });
+// The boxes that "select all" and Ctrl+A act on: only rows in view, and never whole projects.
+const rowBoxes = root => [...root.querySelectorAll("[data-row=group],[data-row=item],[data-row=parts]")].filter(b => visible(b) && !b.closest("details"));
+const tick = (box, on) => { for (const [p, b] of JSON.parse(box.dataset.pick)) on ? picked.set(p, b) : picked.delete(p); };
+let shift = false, anchor = null;  // anchor: the last box clicked, as its data-pick, because pages are redrawn
+for (const type of ["pointerdown", "keydown", "keyup"]) document.addEventListener(type, e => { shift = e.shiftKey; }, true);
+document.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".pick > label, .box, .choice")) e.preventDefault(); });  // don't select text
+document.addEventListener("change", e => {
+  const box = e.target, on = box.checked;
+  if ("all" in box.dataset) rowBoxes(box.closest(".panel")).forEach(b => tick(b, on));
+  else if (box.dataset.pick) {
+    const same = [...document.querySelectorAll(`[data-row=${box.dataset.row}]`)].filter(visible), from = same.findIndex(b => b.dataset.pick === anchor), to = same.indexOf(box);
+    if (shift && from >= 0) same.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(b => tick(b, on));
+    else tick(box, on);
+    anchor = box.dataset.pick;
+  } else return;
+  sync();
+});
+
+/* ---------- filter and shortcuts ---------- */
+function filter() {
+  const box = $("#find"); if (!box) return;
+  const words = (view.find = box.value).toLowerCase().split(/\s+/).filter(Boolean);
+  let shown = 0;
+  document.querySelectorAll("#app .pick, #app .item:not(.head), #app .hist .row").forEach(r => {
+    const text = r.textContent.toLowerCase() + [...r.querySelectorAll("[data-tip]")].map(t => t.dataset.tip).join(" ").toLowerCase();
+    r.hidden = !words.every(w => text.includes(w)); shown += !r.hidden;
+  });
+  document.querySelectorAll(".age").forEach(s => s.hidden = !s.querySelector(".pick:not([hidden])"));
+  $("#found").textContent = !words.length ? "" : shown ? `${shown.toLocaleString()} found` : "Nothing matches";
+  sync();
+}
+document.addEventListener("input", e => { if (e.target.id === "find") filter(); });
+const PAGES = ["#overview", "#grew", "#clean", "#projects", "#explore", "#history"];
+function shortcuts() {
+  const line = (keys, text) => `<li><span>${text}</span><span>${keys.map(k => `<kbd>${k}</kbd>`).join(" ")}</span></li>`;
+  show(`<h2 id="dt">Shortcuts</h2>`, `<ul>${line(["Shift", "Click"], "Select everything between two rows")}${line(["Ctrl", "A"], "Select all rows in the list")}${line(["Esc"], "Clear the filter, then the selection")}${line(["/"], "Filter the list")}${line(["Enter"], "Review what you selected")}${line(["Backspace"], "Go up one folder in Explore")}${line(["1", "to", "6"], "Switch page")}${line(["?"], "Show this list")}</ul>`, `<button class="btn" data-close>Done</button>`);
+}
+document.addEventListener("keydown", e => {
+  if (dlg.open || !data?.scan || data.stage || e.altKey || e.metaKey) return;
+  const find = $("#find"), typing = e.target.matches("input:not([type=checkbox]), select");
+  const done = () => e.preventDefault();
+  if (e.key === "Escape") {
+    if (find?.value) { find.value = ""; filter(); done(); }
+    else if (typing) e.target.blur();
+    else if (picked.size) { picked.clear(); sync(); }
+  } else if (typing) return;
+  else if (e.ctrlKey) { if (e.key.toLowerCase() === "a" && rowBoxes(app).length) { rowBoxes(app).forEach(b => tick(b, true)); sync(); done(); } }
+  else if (e.key === "/" && find) { find.focus(); find.select(); done(); }
+  else if (e.key === "?") shortcuts();
+  else if (PAGES[e.key - 1]) location.hash = PAGES[e.key - 1];
+  else if (e.key === "Enter" && picked.size && !e.target.closest("button, a, summary")) { done(); startReview(); }
+  else if (e.key === "Backspace" && location.hash.startsWith("#explore=")) {
+    const p = decodeURIComponent(location.hash.slice(9));
+    if (p !== data.scan.root) { done(); location.hash = go(parentOf(p)); }
+  }
+});
+const dlg = $("#dlg");
+dlg.addEventListener("cancel", e => { if (data.stage === "cleaning") e.preventDefault(); });
+function show(head, body, foot) { dlg.innerHTML = `<div class="dhead">${head}</div><div class="dbody">${body}</div>${foot ? `<div class="dfoot">${foot}</div>` : ""}`; if (!dlg.open) dlg.showModal(); }
+async function startReview() {
+  const b = $("[data-review]"); if (b) { b.disabled = true; b.textContent = "Checking"; }
+  try { await review(); } catch (e) { toast(e.message); }
+  sync();
+}
+async function review() {
+  const p = await api("preview", { method: "POST", body: JSON.stringify([...picked.keys()]) });
+  const li = i => `<li><span class="name">${esc(i.title)}</span><span class="num">${size(i.size)}</span><p>${esc(i.path)}</p><p>${esc([i.kind === "recycle" ? "" : i.happens, i.effect].filter(Boolean).join(" "))}</p>${(i.warnings || []).map(w => `<p class="warn">${icon("alert")}<span>${esc(w)}</span></p>`).join("")}</li>`;
+  const del = p.items.filter(i => i.kind !== "recycle"), mov = p.items.filter(i => i.kind === "recycle");
+  const risky = mov.filter(i => i.warnings?.length);
+  mov.sort((a, b) => (b.warnings?.length || 0) - (a.warnings?.length || 0));
+  const act = (del.length && mov.length ? "Delete and move" : del.length ? "Delete" : "Move to Recycle Bin") + (risky.length ? " anyway" : "");
+  show(`<h2 id="dt">${p.items.length ? "Check this list before you clean" : "Nothing here can be cleaned"}</h2>${del.length ? `<p>Frees up to ${size(p.deleted)}. New files and files in use are kept, so it may be less.${mov.length ? ` Another ${size(p.moved)} moves to the Recycle Bin.` : ""}</p>` : mov.length ? `<p>Nothing is deleted yet. You can restore these from the Recycle Bin.</p>` : ""}${risky.length ? `<p class="warn" role="alert">${icon("alert")}<span>${risky.length === 1 ? `${esc(risky[0].title)} has` : `${risky.length} of these have`} work that may not exist anywhere else.</span></p>` : ""}`,
+    (del.length ? `<h3><span class="v-failed" style="display:grid">${icon("trash")}</span>Deleted for good</h3><ul>${del.map(li).join("")}</ul>` : "")
+    + (mov.length ? `<h3><span class="muted" style="display:grid">${icon("restore")}</span>Moved to the Recycle Bin</h3><p class="muted" style="margin-top:4px">These ${size(p.moved)} are only freed once you empty the bin.${p.crowded ? " Your bin is nearly full, so Windows may permanently remove its oldest items to make room." : ""}</p><ul>${mov.map(li).join("")}</ul>` : "")
+    + (p.skipped.length ? `<h3><span class="muted" style="display:grid">${icon("keep")}</span>Left alone</h3><ul>${p.skipped.map(i => `<li><span class="name">${esc(i.title)}</span><span></span><p>${esc(i.reason)}</p></li>`).join("")}</ul>` : ""),
+    `<button class="btn quiet" data-close autofocus>Cancel</button>${p.items.length ? `<button class="btn ${del.length ? "danger" : ""}" data-clean="${p.id}">${act}</button>` : ""}`);
+  dlg.querySelector("[data-close]").focus();
+}
+function cleaning() {
+  const c = data.cleaning, n = c.results.length;
+  if (!c.finished) return show(`<h2 id="dt">Cleaning</h2><p role="status">${esc(c.current)}, ${Math.min(n + 1, c.total)} of ${c.total}</p>`, `<div class="done"><i style="width:${100 * n / c.total}%"></i></div><p class="muted" style="padding-bottom:22px">Keep FreeStorage open. Large folders can take a few minutes.</p>`);
+  const freed = c.results.reduce((t, e) => t + e.freed, 0), moved = c.results.filter(e => e.result === "recycled"), failed = c.results.filter(e => e.result === "failed").length;
+  show(`<h2 id="dt">${freed ? `Freed ${size(freed)}` : moved.length ? `Moved ${size(moved.reduce((t, e) => t + e.size, 0))} to the Recycle Bin` : "Nothing was removed"}</h2>${freed && moved.length ? `<p>Another ${size(moved.reduce((t, e) => t + e.size, 0))} is in the Recycle Bin.</p>` : ""}${failed ? `<p>${plural(failed, "item")} couldn't be removed. The reason is below.</p>` : ""}${c.error ? `<p class="error">${esc(c.error)}</p>` : ""}${!view.goal ? "" : view.goal.need > freed ? `<p>${size(view.goal.need - freed)} short of your ${size(view.goal.need).replace(".0", "")} goal.</p>` : "<p>You reached your goal.</p>"}`,
+    `<ul>${c.results.map(e => `<li><span class="chip ${e.result === "failed" ? "v-failed" : ""}">${icon(RESULT[e.result][0])}<span class="name">${esc(e.title)}</span></span><span class="num">${amount(e) ? size(amount(e)) : RESULT[e.result][1]}</span>${e.note ? `<p>${esc(e.note)}</p>` : ""}</li>`).join("")}</ul>`,
+    `${view.goal && view.goal.need > freed ? `<button class="btn quiet" data-more="${Math.max(1, Math.ceil((view.goal.need - freed) / GB))}">Find more</button>` : ""}${moved.length ? `<button class="btn quiet" data-bin>${icon("trash")}Open Recycle Bin</button>` : ""}<button class="btn quiet" data-scan>${icon("refresh")}Scan again</button><button class="btn" data-close>Done</button>`);
+}
+
+/* ---------- wiring ---------- */
+let turn = 0;
+async function render(keepScroll) {
+  const hash = location.hash.slice(1), [page, arg] = [hash.split("=")[0] || "overview", hash.includes("=") ? decodeURIComponent(hash.slice(hash.indexOf("=") + 1)) : null];
+  $("#tip").hidden = true;
+  if (data.stage === "cleaning") cleaning();
+  const busy = data.stage && data.stage !== "cleaning";
+  $("#rescan").hidden = !!data.stage || !data.scan;
+  $("#when").textContent = data.scan && !data.stage ? `Scanned ${ago(data.scan.scanned)}` : "";
+  document.querySelectorAll("nav a").forEach(a => a.toggleAttribute("aria-current", !data.stage && !!data.scan && a.hash === (page === "files" ? "#explore" : "#" + page)));
+  try {
+    if (busy) scanning();
+    else if (!data.scan) { empty(); app.insertAdjacentHTML("afterbegin", errorLine()); }
+    else if (page === "explore") await explore(arg || data.scan.root);
+    else if (page === "files") await files();
+    else if (page === "clean") await cleanPage();
+    else if (page === "grew") await grewPage();
+    else if (page === "projects") await projectsPage();
+    else if (page === "history") await historyPage();
+    else overview();
+  } catch (e) { toast(e.message); }
+  if (!busy && data.scan) { filter(); sync(); }
+  if (!keepScroll) scrollTo(0, 0);
+}
+async function refresh() {
+  const before = data?.stage;
+  try { data = await api("overview"); } catch (e) { clearInterval(poll); poll = null; return toast(e.message); }
+  if (data.stage && !poll) poll = setInterval(refresh, 1000);
+  if (!data.stage && poll) {
+    clearInterval(poll); poll = null; cache = {};
+    if (before === "cleaning") { picked.clear(); cleaning(); view.goal = null; return render(true); }
+    if (!data.error) { picked.clear(); view.goal = null; if (location.hash.startsWith("#explore=")) location.hash = "#overview"; }  // that folder may be gone
+  }
+  if (data.stage && data.stage === before) data.stage === "cleaning" ? cleaning() : secs(); else render();
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.cat) { view.cat = view.cat === d.cat ? null : d.cat; render(true); $(`.legend [data-cat=${d.cat}]`).focus({ preventScroll: true }); }
+  else if (d.verdict) { view.verdict = d.verdict; render(true); $(`[data-verdict=${d.verdict}]`).focus({ preventScroll: true }); }
+  else if (d.go) location.hash = go(d.go);
+  else if (d.href) location.hash = d.href;
+  else if ("clear" in d) { picked.clear(); sync(); }
+  else if ("goal" in d) { picked.clear(); for (const i of view.goal.items) picked.set(i.path, i.size); sync(); review().catch(e => toast(e.message)); }
+  else if (d.more) { dlg.close(); location.hash = "#clean"; findGoal(+d.more).then(() => scrollTo(0, 0)).catch(e => toast(e.message)); }
+  else if ("review" in d) startReview();
+  else if (d.sort) { view.up = view.sort === d.sort ? !view.up : false; view.sort = d.sort; render(true).then(() => $(`[data-sort=${d.sort}]`)?.focus({ preventScroll: true })); }
+  else if ("close" in d) dlg.close();
+  else if ("keys" in d) shortcuts();
+  else if ("bin" in d) api("open-bin", { method: "POST" }).catch(e => toast(e.message));
+  else if (d.clean) { b.disabled = true; try { data = await api("clean", { method: "POST", body: d.clean }); cleaning(); poll ??= setInterval(refresh, 700); } catch (e) { dlg.close(); toast(e.message); } }
+  else if (d.open) api("open", { method: "POST", body: d.open }).catch(e => toast(e.message));
+  else if (b.id === "rescan" || "scan" in d) { if (dlg.open) dlg.close(); try { data = await api("scan", { method: "POST" }); poll ??= setInterval(refresh, 1000); render(); } catch (e) { toast(e.message); } }
+});
+const tip = e => {
+  const el = e.target.closest?.("[data-tip]"), t = $("#tip");
+  t.hidden = !el; if (!el) return;
+  t.textContent = el.dataset.tip;
+  const r = el.getBoundingClientRect(), x = e.clientX ?? r.left + r.width / 2, y = e.type === "focusin" ? r.bottom : e.clientY + 14;
+  t.style.left = Math.max(8, Math.min(x + 8, innerWidth - t.offsetWidth - 8)) + "px";
+  t.style.top = (y + t.offsetHeight + 8 > innerHeight ? y - t.offsetHeight - 24 : y + 4) + "px";
+};
+document.addEventListener("mousemove", tip);
+document.addEventListener("focusin", e => e.target.matches(":focus-visible") && tip(e));
+document.addEventListener("focusout", () => $("#tip").hidden = true);
+addEventListener("hashchange", () => { view.find = ""; anchor = null; if (data) render(); });
+refresh();
+</script>
+</body>
+</html>
