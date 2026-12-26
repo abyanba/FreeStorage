@@ -125,7 +125,7 @@ dialog::backdrop { background: rgb(10 16 22 / .55); }
 .since { display: flex; align-items: center; gap: 10px; }
 select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
 .grew { margin-top: 36px; }
-.grew .item { grid-template-columns: 18px 18px minmax(0, 1fr) 130px 140px 90px 84px 34px; }
+.grew .item { grid-template-columns: 18px 18px minmax(0, 1fr) 130px 140px 90px 84px 68px; }
 .meter.less i { background: var(--other); }
 .link { text-decoration: underline; color: var(--ink); }
 
@@ -189,7 +189,8 @@ kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-rad
 .strip > .on { background: var(--ink); }
 .strip > .hole { background: var(--track); }
 .about { display: flex; gap: 12px; margin-top: 18px; max-width: 80ch; }
-.item { display: grid; grid-template-columns: 18px 18px minmax(0, 1fr) 130px 140px 78px 84px 34px; gap: 14px; align-items: center; padding: 7px 12px 7px 18px; }
+.item > .two { display: flex; justify-content: flex-end; }
+.item { display: grid; grid-template-columns: 18px 18px minmax(0, 1fr) 130px 140px 78px 84px 68px; gap: 14px; align-items: center; padding: 7px 12px 7px 18px; }
 .item > button.name:hover { text-decoration: underline; }
 .head { font-size: 13px; color: var(--muted); }
 .head:hover { background: none; }
@@ -208,11 +209,11 @@ kbd { font: inherit; padding: 1px 7px; border: 1px solid var(--line); border-rad
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--plane); padding: 10px 16px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .sweep i { animation: none; width: 100%; opacity: .5; } }
 #rescan { white-space: nowrap; }
-@media (max-width: 1100px) { #when i { display: none; } }  /* "2 h ago" */
+@media (max-width: 1100px) { #when i { display: none; } header .wrap { gap: 16px; } nav { gap: 0; } nav a { padding: 7px 8px; } }  /* "2 h ago" */
 @media (max-width: 860px) {
   .legend { grid-template-columns: repeat(2, 1fr); }
   .goal .row { gap: 10px; }
-  .item, .grew .item { grid-template-columns: 18px 18px minmax(0, 1fr) 84px 34px; } .item > .opt { display: none; }
+  .item, .grew .item { grid-template-columns: 18px 18px minmax(0, 1fr) 84px 68px; } .item > .opt { display: none; }
   .hist div.row { grid-template-columns: 18px minmax(0, 1fr) auto 70px; } .hist .opt.right { display: none; }
   .layer { grid-template-columns: 1fr; gap: 4px; } #bar .hint { display: none; }
   :is(.age, .dup) summary { grid-template-columns: minmax(0, 1fr) 80px 18px; } :is(.age, .dup) .all { grid-template-columns: 44px minmax(0, 1fr) 80px 36px; } :is(.age, .dup, .apps) .opt { display: none; } .apps summary, .apps .head { grid-template-columns: 18px minmax(0, 1fr) 80px 18px; }
@@ -343,7 +344,7 @@ async function cleanPage() {
     ${view.verdict === "hidden" ? keptList(s.kept) : `<p class="muted" style="margin-top:14px">${VERDICTS[view.verdict][1]}</p>
     ${tools()}<div class="panel">${groups(view.verdict).some(g => g.items.some(a => a.can)) ? `<div class="all"><label><input type="checkbox" data-all><span>Select all</span></label></div>` : ""}${groups(view.verdict).map(advice).join("") || `<p class="row muted">Nothing here right now.</p>`}</div>`}`;
 }
-const keptList = list => `<p class="muted" style="margin-top:14px">You chose to keep these. FreeStorage doesn't suggest them, and won't remove them or a folder that holds them.</p>
+const keptList = list => `<p class="muted" style="margin-top:14px">You chose to keep these. They stay where they are on your laptop. FreeStorage doesn't suggest them, and won't remove them or a folder that holds them.</p>
     ${tools()}<div class="panel kept">${[...list].sort((a, b) => (b.size || 0) - (a.size || 0)).map(i => `<div class="row">${icon("hide", "muted")}<span><span class="name" style="display:block">${esc(base(i.path))}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(called(i.title, i.path) + i.path)}</span></span><span class="num right">${i.size ? size(i.size) : ""}</span><button class="btn quiet" data-unkeep="${esc(JSON.stringify([i.path]))}" aria-label="Suggest ${esc(base(i.path))} again">Suggest again</button></div>`).join("")}</div>`;
 const keepBtn = (paths, text = "Never suggest this") => `<button class="btn quiet" data-keep="${esc(JSON.stringify(paths))}">${icon("hide")}${text}</button>`;
 async function historyPage() {
@@ -481,6 +482,9 @@ function advice(g) {
 const box = i => i.can && !i.gone ? `<span class="box"><input type="checkbox" data-row="item" data-pick="${esc(JSON.stringify([[i.path, i.size]]))}" aria-label="Select ${esc(base(i.path))}, ${size(i.size)}"></span>` : `<span></span>`;
 const openIcon = p => `<button class="ib" data-open="${esc(p)}" aria-label="Show ${esc(base(p))} in File Explorer" data-tip="Show in File Explorer">${icon("open")}</button>`;
 const hideIcon = p => `<button class="ib" data-keep="${esc(JSON.stringify([p]))}" aria-label="Never suggest ${esc(base(p))}" data-tip="Never suggest this">${icon("hide")}</button>`;
+const showIcon = p => `<button class="ib" data-unkeep="${esc(JSON.stringify([p]))}" aria-label="Suggest ${esc(base(p))} again" data-tip="Suggest again">${icon("review")}</button>`;
+// In a list of folders and files, what is on the list itself can be taken off. What is only inside such a folder can't, and what is never suggested anyway needs no button.
+const keepIcon = i => data.scan.kept.some(k => k.path.toLowerCase() === i.path.toLowerCase()) ? showIcon(i.path) : i.hidden || i.gone || i.verdict === "keep" ? "" : hideIcon(i.path);
 const goIcon = p => `<button class="ib" data-go="${esc(p)}" aria-label="Explore ${esc(base(p))}" data-tip="Explore">${icon("chev")}</button>`;
 
 const modes = on => `<div class="tabs"><button data-href="#explore" aria-pressed="${on === 0}">${icon("folder")}Folders</button><button data-href="#files" aria-pressed="${on === 1}">${icon("file")}Largest files</button></div>`;
@@ -495,7 +499,7 @@ function table(items, max, showPath, change) {
   return `<div class="panel"><div class="item head">${items.some(i => i.can && !i.gone) ? `<span class="box"><input type="checkbox" data-all aria-label="Select all"></span>` : "<span></span>"}<span></span><span>${by("name", "Name")}</span><span class="opt">Advice</span><span class="opt"></span><span class="right">${change || by("size", "Size")}</span><span class="opt right">${change ? "Now" : by("modified", "Changed")}</span><span></span></div>${items.map(i => `<div class="item ${i.gone ? "gone" : ""}">${box(i)}${icon(i.folder ? "folder" : "file", "muted")}
     ${i.folder && !i.missing ? `<button class="name" data-go="${esc(i.path)}">${rowName(i, showPath)}</button>` : `<span class="name">${rowName(i, showPath)}</span>`}
     <span class="opt chip ${i.gone || i.hidden ? "muted" : i.verdict ? "v-" + i.verdict : "muted"}" data-tip="${esc(i.can || !i.why ? i.title || "" : i.why)}">${i.gone ? icon("trash") + "Cleaned" : i.hidden ? icon("hide") + "Never suggest" : i.verdict ? i.verdict === "mixed" ? icon("unknown") + "Look inside" : icon(i.verdict) + VERDICTS[i.verdict][0] : i.can ? "Your files" : "No advice"}</span>
-    <span class="opt meter ${i.delta < 0 ? "less" : ""}"><i style="width:${100 * Math.abs(change ? i.delta : i.size) / max}%"></i></span><span class="num right">${change ? signed(i.delta) : size(i.size)}</span><span class="opt num right muted">${!change ? esc(i.modified.slice(0, 7).replace("/", "-")) : i.missing ? "Gone" : size(i.size)}</span>${i.missing ? "<span></span>" : openIcon(i.path)}</div>`).join("")}</div>`;
+    <span class="opt meter ${i.delta < 0 ? "less" : ""}"><i style="width:${100 * Math.abs(change ? i.delta : i.size) / max}%"></i></span><span class="num right">${change ? signed(i.delta) : size(i.size)}</span><span class="opt num right muted">${!change ? esc(i.modified.slice(0, 7).replace("/", "-")) : i.missing ? "Gone" : size(i.size)}</span><span class="two">${i.missing ? "" : keepIcon(i) + openIcon(i.path)}</span></div>`).join("")}</div>`;
 }
 async function explore(path) {
   const root = data.scan.root;
@@ -597,8 +601,8 @@ async function keep(paths, on) {
     if (on) for (const p of [...picked.keys()]) if (paths.some(q => p === q || under(p, q) || under(q, p))) picked.delete(p);
     if (view.goal) view.goal = await api("goal?bytes=" + view.goal.need);
     await render(true);
-    toast(on ? "Hidden. To undo, open Clean up, then Never suggest." : "FreeStorage can suggest it again.");
-    app.focus({ preventScroll: true });
+    toast(on ? "FreeStorage won't suggest this again. To undo, open Clean up, then Never suggest." : "FreeStorage can suggest it again.");
+    ([...app.querySelectorAll("[data-keep], [data-unkeep]")].find(b => (b.dataset.keep || b.dataset.unkeep) === JSON.stringify(paths)) || app).focus({ preventScroll: true });  // the same row, if it is still there
   } catch (e) { toast(e.message); }
 }
 

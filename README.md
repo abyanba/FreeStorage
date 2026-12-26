@@ -73,7 +73,7 @@ Open an item to see what it is, what happens if you remove it, how to do it your
 
 **Free-space goal.** Type how many GB you need, and FreeStorage finds a short list that gets you there. It uses safe items first, then things that can be rebuilt, with recently changed ones last. It never picks your own files. If the goal is out of reach, it says by how much and shows the largest things only you can decide on. After cleaning, **Find more** looks for the rest.
 
-**Never suggest.** Open an item and choose **Never suggest this** to hide it. FreeStorage then stops suggesting it on every page, and won't remove it or any folder that holds it. To undo this, open the **Never suggest** group and choose **Suggest again**. Projects, Apps and Duplicates have the button too.
+**Never suggest.** Open an item and choose **Never suggest this** to hide it. FreeStorage then stops suggesting it on every page, and won't remove it or any folder that holds it. The item itself stays where it is. To undo this, open the **Never suggest** group and choose **Suggest again**. Projects, Apps and Duplicates have the button too. In Explore, Largest files and What grew it is the crossed-out eye on each row, and the open eye takes the item off the list again.
 
 ### Projects
 

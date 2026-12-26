@@ -942,6 +942,13 @@ addEventListener("load", async () => { try {
     const shown = [...document.querySelectorAll(".item:not(.head) .name")].map(n => n.textContent.trim()), names = (await folder(p)).items.map(i => i.name.trim());
     check(shown.length && shown.sort().join() === names.sort().join(), "Explore shows the wrong names in " + p + ": " + shown);
   }
+  for (const p of ["#explore", "#files"]) {
+    location.hash = p; await wait(400); const spot = $(".item [data-keep]"), paths = spot.dataset.keep, [path] = JSON.parse(paths); picked.set(path, 5);
+    spot.click(); await wait(600); const undo = [...document.querySelectorAll(".item [data-unkeep]")].find(b => b.dataset.unkeep === paths);
+    check(undo && undo === document.activeElement && undo.closest(".item").innerText.includes("Never suggest") && !undo.closest(".item").querySelector("[data-pick]") && !picked.has(path), "Never suggest this does nothing on " + p);
+    if (p === "#explore") { await explore(path); check(!document.querySelector(".item [data-keep], .item [data-unkeep]"), "a folder inside a kept one offers a button that does nothing"); await render(true); }
+    [...document.querySelectorAll(".item [data-unkeep]")].find(b => b.dataset.unkeep === paths)?.click(); await wait(600); check(!data.scan.kept.length && $(".item [data-keep]"), "it can't be undone on " + p);
+  }
   $("#keys").click(); check(dlg.open && dlg.innerText.includes("Shortcuts"), "the shortcuts button does nothing"); check(dlg.closedBy === "any", "a click outside doesn't close Shortcuts");
   toast("over the window"); check($("#toast").matches(":popover-open"), "a message hides behind an open window"); dlg.close();
   await review(); check(dlg.closedBy === "closerequest", "a click outside closes the review"); dlg.close();
@@ -1023,7 +1030,7 @@ addEventListener("load", async () => { try {
 
 def nothing_overlaps(r, box):
     """In a real browser, at any window size: no text or button covers another, runs out of the window or is cut off without a sign."""
-    return in_browser(r, box, LAYOUT, [500, r.randint(520, 1230), r.randint(1231, 1290), r.randint(1291, 2000)], ["word " * 40, "x" * 200])
+    return in_browser(r, box, LAYOUT, [500, 1034, r.randint(520, 1230), r.randint(1231, 1290), r.randint(1291, 2000)], ["word " * 40, "x" * 200])
 
 
 def everything_keeps_its_own_details(r, box):
@@ -1085,7 +1092,7 @@ def in_browser(r, box, script, widths, more=()):
     while up != "C:":  # the folders above it
         up, name = A.split(up)
         children.setdefault(up, []).append([name, 5 * MB, 1, ""])
-    port = serve(box, children=children, sizes={"C:": 60 * MB}, advice=advice, biggest=[[f"C:\\{n}", 5 * MB, n] for n in names], repos=[], scanned=time.time() - 50,
+    port = serve(box, children=children, sizes={"C:": 60 * MB}, advice=advice, biggest=[[f"C:\\{n}", 5 * MB, n] for n in names], repos=[], scanned=time.time() - r.choice([50, 59 * 60, 23 * 3600, 30 * 86400]),
                  categories=[{"id": "cache", "size": 9 * MB, "groups": [[f"C:\\{n}", MB, "Called " + n] for n in names]}],
                  projects=[{"path": f"{home}\\{n}", "size": 9 * MB, "worked": "2020/01/01", "parts": [{"title": n, "effect": n, "path": f"{home}\\{n}\\node_modules", "size": MB}]} for n in names])
     app.apps.listing = lambda scan, home, least: {"items": [{"name": n, "path": f"C:\\{n}", "size": MB, "used": used, "game": True, "how": how} for n in names for used, how in ((0, None), (5, "Settings, " + n))], "until": 5}
@@ -1098,11 +1105,14 @@ def in_browser(r, box, script, widths, more=()):
     at = page.index("\nconst TOKEN")
     app.HERE = box
     put(box / "index.html", (page[:at] + "\n" + script.replace("HOSTILE_FILE", json.dumps(str(twins[0]))) + page[at:]).encode())
-    runs = [subprocess.Popen([edge, "--headless=new", "--disable-gpu", "--no-first-run", f"--window-size={w},900", f"--user-data-dir={box / f'edge{w}'}", "--virtual-time-budget=400000", "--dump-dom", f"http://127.0.0.1:{port}/?key={app.TOKEN}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) for w in widths]
-    wrong = []
+    start = lambda w: subprocess.Popen([edge, "--headless=new", "--disable-gpu", "--no-first-run", f"--window-size={w},900", f"--user-data-dir={box / f'edge{w}'}", "--virtual-time-budget=400000", "--dump-dom", f"http://127.0.0.1:{port}/?key={app.TOKEN}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    runs, wrong = [start(w) for w in widths], []
     try:
-        for run in runs:
-            out = run.communicate(timeout=100)[0].decode("utf-8", "replace")
+        for n, w in enumerate(widths):
+            out = runs[n].communicate(timeout=100)[0].decode("utf-8", "replace")
+            if not out.strip():  # with many running at once, Edge sometimes closes before it opens the page
+                runs[n] = start(w)
+                out = runs[n].communicate(timeout=100)[0].decode("utf-8", "replace")
             assert "<body>RESULT" in out[:200], "the page never finished: " + out[:300]
             wrong += json.loads(base64.b64decode(out.split("RESULT")[1].split("END")[0]))
     finally:
