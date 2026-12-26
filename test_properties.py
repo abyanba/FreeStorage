@@ -835,9 +835,63 @@ addEventListener("load", async () => { try {
   document.documentElement.innerHTML = "<body>RESULT" + btoa(unescape(encodeURIComponent(JSON.stringify([...new Set(wrong)])))) + "END</body>"; });
 """
 
+LAYOUT = r"""
+{  // its own block, so its names can't clash with the page's
+const wait = ms => new Promise(r => setTimeout(r, ms)), wrong = [];
+const rect = e => e.getBoundingClientRect(), label = e => `${e.tagName.toLowerCase()} "${e.textContent.trim().slice(0, 30)}"`;
+function look(where) {
+  const root = dlg.open ? dlg : document.body, seen = e => e.checkVisibility({ visibilityProperty: true }) && !e.closest("#bar, #toast, #tip") && (dlg.open || !e.closest("dialog")), say = t => wrong.push(`${innerWidth} wide, ${where}: ${t}`);
+  if (document.documentElement.scrollWidth > innerWidth) say("the page scrolls sideways");
+  if (dlg.open && dlg.scrollWidth > dlg.clientWidth) say("the dialog is too narrow for its text");
+  if (innerWidth > 1000 && $("nav").scrollWidth > $("nav").clientWidth) say("the menu doesn't fit");
+  const here = $("nav [aria-current]"); if (here && (rect(here).left < rect($("nav")).left - 1 || rect(here).right > rect($("nav")).right + 1)) say("the open page is out of view in the menu");
+  const parts = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const add = (e, q) => { let l = q.left, t = q.top, r = q.right, b = q.bottom; for (let p = e; p !== document.documentElement; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") { const c = rect(p); l = Math.max(l, c.left); t = Math.max(t, c.top); r = Math.min(r, c.right); b = Math.min(b, c.bottom); } if (r - l > 1 && b - t > 1) parts.push([e, l, t, r, b]); };  // only what can be seen
+  while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement; if (!n.data.trim() || !seen(e) || e.closest("svg, script, style, option")) continue; const g = document.createRange(); g.selectNodeContents(n); for (const q of g.getClientRects()) add(e, q); }
+  for (const e of root.querySelectorAll("*")) {
+    const c = getComputedStyle(e); if (!seen(e)) continue;
+    if (e.matches("svg.i, input, select, .meter, .btn, .ib")) add(e, rect(e));
+    if (e.scrollWidth > e.clientWidth + 1 && c.overflowX !== "visible" && c.textOverflow !== "ellipsis" && !e.matches("nav, input") && !e.closest(".sweep, svg")) say("cut off: " + label(e));
+  }
+  parts.sort((a, b) => a[2] - b[2]);
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length && parts[j][2] < parts[i][4] - 1; j++) {
+    const [e, l, t, r, b] = parts[i], [f, l2, t2, r2, b2] = parts[j];
+    if (e !== f && !e.contains(f) && !f.contains(e) && Math.min(r, r2) - Math.max(l, l2) > 2 && Math.min(b, b2) - Math.max(t, t2) > 3 && !(e.closest(".find") && f.closest(".find"))) say(`${label(e)} overlaps ${label(f)}`);
+  }
+}
+addEventListener("load", async () => { try {
+  await wait(500);
+  for (const p of ["#overview", "#grew", "#clean", "#projects", "#apps", "#duplicates", "#explore", "#files", "#history"]) {
+    location.hash = p; await wait(400);
+    for (const v of p === "#clean" ? [...Object.keys(VERDICTS), "hidden"] : [null]) {
+      if (v) { view.verdict = v; await render(true); }
+      look(p + (v || "")); document.querySelectorAll("details").forEach(d => d.open = true); await wait(50); look(p + (v || "") + ", opened");
+    }
+  }
+  const long = "long name ".repeat(12) + "x".repeat(150), e = result => ({ title: long, size: 9e9, freed: 9e9, result, note: long }), one = kind => ({ title: long, path: long, size: 9e9, kind, happens: long, effect: long, warnings: [long] });
+  picked.set("C:\\x", 5); const real = window.fetch;
+  window.fetch = async (...a) => a[0] === "/api/preview" ? new Response(JSON.stringify({ id: "k", deleted: 9e9, moved: 9e9, crowded: true, items: [one("files"), one("recycle")], skipped: [{ title: long, reason: long }] })) : real(...a);
+  await review(); look("review");
+  data.cleaning = { finished: false, results: [], total: 2, current: long }; cleaning(); look("cleaning");
+  data.cleaning = { finished: true, results: ["deleted", "recycled", "failed", "kept"].map(e), total: 4 }; cleaning(); look("result"); dlg.close();
+  for (const d of [{ stage: "scanning", elapsed: 5 }, { stage: "comparing", comparing: { done: 5, total: 9 } }, { scan: null, wiztree: true }, { scan: null, wiztree: false, error: long }]) { const old = data; data = { ...data, ...d }; await render(); look(JSON.stringify(d).slice(0, 20)); data = old; }
+} catch (e) { wrong.push("crashed: " + e.stack); }
+  document.documentElement.innerHTML = "<body>RESULT" + btoa(unescape(encodeURIComponent(JSON.stringify([...new Set(wrong)].slice(0, 9))))) + "END</body>"; });
+}
+"""
+
+
+def nothing_overlaps(r, box):
+    """In a real browser, at any window size: no text or button covers another, runs out of the window or is cut off without a sign."""
+    return in_browser(r, box, LAYOUT, [500, r.randint(520, 1230), r.randint(1231, 1290), r.randint(1291, 2000)], ["word " * 40, "x" * 200])
+
 
 def the_page_holds_up(r, box):
     """In a real browser: names never become page content, the page you open last wins, and a hiccup never leaves a stuck dialog."""
+    return in_browser(r, box, HARNESS, [1300])
+
+
+def in_browser(r, box, script, widths, more=()):
     edge = next((p for v in ("ProgramFiles(x86)", "ProgramFiles") if os.path.isfile(p := rf"{os.environ.get(v, '')}\Microsoft\Edge\Application\msedge.exe")), None)
     if not edge:
         return "skipped, because Microsoft Edge isn't installed"
@@ -845,13 +899,13 @@ def the_page_holds_up(r, box):
     C.synced_folders = lambda: []
     home, real = box / "home", ["a' data-hacked=' b.bin", "&lt;img data-hacked&gt;.bin"]
     twins = [put(home / d / n, b"same" * 9) for d, n in zip(("Pictures", "Work"), real)]
-    names = r.sample(MARKUP, len(MARKUP))
+    names = r.sample(MARKUP, len(MARKUP)) + list(more)
     advice = [{"title": n, "verdict": v, "category": "cache", "path": f"C:\\{n}\\{i}", "size": 5 * MB, "modified": n, "what": n, "effect": n, "how": n, "kept": MB} for i, (n, v) in enumerate(zip(names * 2, ["safe", "review", "unknown", "keep"] * 3))]
     children = {"C:": [[n, 5 * MB, i % 2, n] for i, n in enumerate(names)]} | {str(t.parent): [[t.name, 36, 0, ""]] for t in twins} | {f"C:\\{n}": [[str(i), 5 * MB, 1, n] for i in range(12)] for n in names}
     port = serve(box, children=children, sizes={"C:": 60 * MB}, advice=advice, biggest=[[f"C:\\{n}", 5 * MB, n] for n in names], repos=[], scanned=time.time() - 50,
                  categories=[{"id": "cache", "size": 9 * MB, "groups": [[f"C:\\{n}", MB, n] for n in names]}],
                  projects=[{"path": f"{home}\\{n}", "size": 9 * MB, "worked": "2020/01/01", "parts": [{"title": n, "effect": n, "path": f"{home}\\{n}\\node_modules", "size": MB}]} for n in names])
-    app.apps.listing = lambda scan, home: {"items": [{"name": n, "path": f"C:\\{n}", "size": MB, "used": used, "game": True, "how": how} for n in names for used, how in ((0, None), (5, n))], "until": 5}
+    app.apps.listing = lambda scan, home: {"items": [{"name": n, "path": f"C:\\{n}", "size": MB, "used": used, "game": True, "how": how} for n in names for used, how in ((0, None), (5, "Settings, " + n))], "until": 5}
     app.keep([f"C:\\{n}\\kept" for n in names], True)
     app.save_scan(app.scan | {"scanned": 100, "used": 0, "children": {}})
     app.DUPLICATES.write_text(json.dumps(D.find([str(t) for t in twins], {"done": 0, "total": 0, "stop": False}) | {"compared": time.time()}), "utf-8")
@@ -860,17 +914,23 @@ def the_page_holds_up(r, box):
     page = (HERE / "index.html").read_text("utf-8")
     at = page.index("\nconst TOKEN")
     app.HERE = box
-    put(box / "index.html", (page[:at] + "\n" + HARNESS.replace("HOSTILE_FILE", json.dumps(str(twins[0]))) + page[at:]).encode())
-    ran = subprocess.run([edge, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={box / 'edge'}", "--virtual-time-budget=400000", "--dump-dom", f"http://127.0.0.1:{port}/?key={app.TOKEN}"], capture_output=True, timeout=100)
-    out = ran.stdout.decode("utf-8", "replace")
-    assert "RESULT" in out, "the page never finished: " + out[:300]
-    wrong = json.loads(base64.b64decode(out.split("RESULT")[1].split("END")[0]))
+    put(box / "index.html", (page[:at] + "\n" + script.replace("HOSTILE_FILE", json.dumps(str(twins[0]))) + page[at:]).encode())
+    runs = [subprocess.Popen([edge, "--headless=new", "--disable-gpu", "--no-first-run", f"--window-size={w},900", f"--user-data-dir={box / f'edge{w}'}", "--virtual-time-budget=400000", "--dump-dom", f"http://127.0.0.1:{port}/?key={app.TOKEN}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) for w in widths]
+    wrong = []
+    try:
+        for run in runs:
+            out = run.communicate(timeout=100)[0].decode("utf-8", "replace")
+            assert "<body>RESULT" in out[:200], "the page never finished: " + out[:300]
+            wrong += json.loads(base64.b64decode(out.split("RESULT")[1].split("END")[0]))
+    finally:
+        for run in runs:
+            run.kill(), run.wait()
     assert not wrong, wrong
 
 
 PROPERTIES = [only_the_persons_own_or_known_places, nothing_is_lost, kept_things_are_left_alone, long_paths_never_reach_the_bin, in_the_bin_means_in_the_bin, history_knows_where_things_are, app_dates_are_never_too_old, history_survives_crashes, damaged_scans_are_skipped, any_file_name_can_be_scanned,
               git_never_runs_a_projects_programs, folder_names_are_never_commands, every_request_gets_a_safe_answer, only_the_reviewed_list_runs_once, only_freestorage_is_trusted, work_always_ends,
-              closing_waits_and_stop_stays_stopped, goals_are_short_and_safe, duplicates_are_exact, the_page_holds_up]
+              closing_waits_and_stop_stays_stopped, goals_are_short_and_safe, duplicates_are_exact, the_page_holds_up, nothing_overlaps]
 
 
 def run_one(name, seed):

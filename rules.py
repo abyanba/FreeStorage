@@ -16,11 +16,11 @@ CLOSE_APP = "Close the app first, then empty this folder."
 RULES = [
     # --- Safe ---
     (r"C:\$Recycle.Bin", "Recycle Bin", "safe", "cache", "Files you already deleted. They still use space until the bin is emptied.",
-     "They are gone for good, so take a quick look first.", "Right-click the Recycle Bin on the desktop and choose Empty Recycle Bin."),
+     "You can't restore these files anymore, so take a quick look first.", "Right-click the Recycle Bin on the desktop and choose Empty Recycle Bin."),
     (r"%LOCALAPPDATA%\Temp", "Temporary files", "safe", "cache", "Scratch files left behind by apps and installers.",
-     "Nothing breaks. Files in use are skipped.", "Settings, System, Storage, Temporary files."),
+     "Nothing breaks.", "Settings, System, Storage, Temporary files."),
     (r"C:\Windows\Temp", "Windows temporary files", "safe", "cache", "Scratch files used by Windows and installers.",
-     "Nothing breaks. Files in use are skipped.", "Settings, System, Storage, Temporary files."),
+     "Nothing breaks.", "Settings, System, Storage, Temporary files."),
     (r"C:\Windows\SoftwareDistribution\Download", "Windows Update downloads", "safe", "cache", "Update files that Windows has downloaded.",
      "Windows downloads them again if it still needs them.", "Settings, System, Storage, Temporary files."),
     (r"%LOCALAPPDATA%\CrashDumps", "Crash dumps", "safe", "cache", "Memory snapshots saved when an app crashed.",

@@ -26,7 +26,7 @@ DAY = 86400
 SHELL_FOLDERS = {"desktop", "documents", "downloads", "music", "pictures", "videos", "contacts", "favorites", "links", "saved games", "searches", "3d objects"}
 LOCK_FILES = {"node_modules": ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"), "vendor": ("composer.lock",)}
 WHAT_HAPPENS = {
-    "bin": "Everything in the bin is deleted for good.",
+    "bin": "This empties the bin.",
     "old": "Files from the last day and files in use are kept.",
     "files": "Files in use are kept.",
     "folder": "Skipped if an app is using it.",
