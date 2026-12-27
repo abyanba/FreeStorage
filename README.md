@@ -73,7 +73,7 @@ Everything FreeStorage has advice for, in four groups:
 
 Open an item to see what it is, what happens if you remove it, and when it last changed. Items marked **Do it yourself** can't be cleaned from the app, usually because Windows or another app should do it. They show the steps instead.
 
-**Free-space goal.** Type how many GB you need and choose **Suggest**. FreeStorage finds a short list that gets you there. It uses safe items first, then things that can be rebuilt, with recently changed ones last. It never picks your own files. If the goal is out of reach, it says by how much and shows the largest things only you can decide on. After cleaning, **Find more** looks for the rest. **Clear** starts over.
+**Free-space goal.** Type how many GB you need and choose **Suggest**. FreeStorage finds a short list that gets you there. It uses safe items first, then things that can be rebuilt, with recently changed ones last. It never picks your own files. Click a row to open it in Explore, or to list its places if it has more than one. If the goal is out of reach, it says by how much and shows the largest things only you can decide on. After cleaning, **Find more** looks for the rest. **Clear** starts over.
 
 **Never suggest.** Open an item and choose **Never suggest this** to hide it. FreeStorage then stops suggesting it on every page, and won't remove it or any folder that holds it. The item itself stays where it is. To undo this, open the **Never suggest** group and choose **Suggest again**. Projects, Apps and Duplicates have the button too. In Explore, Largest files and What grew it is the crossed-out eye on each row, and the open eye takes the item off the list again.
 

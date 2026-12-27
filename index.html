@@ -137,8 +137,8 @@ select { font: inherit; color: var(--ink); background: var(--surface); border: 1
 .goal input { width: 92px; font: inherit; color: var(--ink); background: var(--plane); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
 .goal form .btn { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 15px; }
 .goal h3 { font-size: 18px; margin-top: 20px; }
-.goal .row { grid-template-columns: 18px minmax(0, 1fr) 80px 34px; padding: 9px 0; gap: 14px; }
-.goal .list { margin: 10px 0 16px; border-top: 1px solid var(--line); }
+.goal .row { grid-template-columns: 18px minmax(0, 1fr) 80px 18px; padding: 9px 12px; gap: 14px; }
+.goal .list { margin: 10px -12px 16px; } .goal .list > *, .goal details > .row + .row { border-top: 1px solid var(--line); }
 
 .tools { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
 .tools + .panel { margin-top: 12px; }
@@ -509,7 +509,7 @@ function rowName(i, showPath) {
 }
 const sorted = items => [...items].sort((a, b) => (view.up ? 1 : -1) * (view.sort === "size" ? a.size - b.size : view.sort === "name" ? b.name.localeCompare(a.name, undefined, { numeric: true }) : a.modified.localeCompare(b.modified)));
 const tools = () => `<div class="tools"><label class="find">${icon("unknown")}<input id="find" type="search" placeholder="Filter" aria-label="Filter this list" value="${esc(view.find || "")}"></label><span id="found" class="muted" role="status"></span><button class="btn quiet" data-expand hidden></button></div>`;
-const rowsThatOpen = () => [...app.querySelectorAll("details")].filter(d => !d.closest("[hidden]"));
+const rowsThatOpen = () => [...app.querySelectorAll("details")].filter(d => !d.closest("[hidden], .goal"));
 function expander() {
   const b = $("[data-expand]"), list = rowsThatOpen(), open = list.every(d => d.open);
   if (b && !(b.hidden = !list.length)) b.innerHTML = open ? `${icon("collapse")}Collapse all` : `${icon("expand")}Expand all`;
@@ -571,10 +571,13 @@ function goalResult() {
   const g = view.goal; if (!g) return "";
   const list = byKind(g.items), risky = g.items.filter(i => i.verdict !== "safe").length;
   const note = [risky && `${risky < g.items.length ? risky : risky === 1 ? "It" : "All"} need${risky === 1 ? "s" : ""} a reinstall or rebuild afterwards.`, g.items.some(i => i.method.startsWith("recycle")) && "Empty the bin afterwards to gain the space."].filter(Boolean).join(" ");
-  const row = (i, act) => `<div class="row">${icon(i.verdict, "v-" + i.verdict)}<span><span class="name" style="display:block">${esc(names(i.items || [i]))}</span><span class="path" style="display:block" data-tip="${esc(i.path)}">${esc(called(i.title, i.path) + (i.items?.length > 1 ? plural(i.items.length, "place") : i.path))}</span></span><span class="num right">${size(i.size)}</span>${act}</div>`;
+  const line = (i, where) => `${icon(i.verdict, "v-" + i.verdict)}<span><span class="name" style="display:block">${esc(names(i.items || [i]))}</span><span class="path" style="display:block"${where ? "" : ` data-tip="${esc(i.path)}"`}>${esc(called(i.title, i.path) + (where || i.path))}</span></span><span class="num right">${size(i.size)}</span>${icon("chev", "chev muted")}`;
+  const one = i => `<button class="row" data-go="${esc(i.path)}">${line(i)}</button>`;
+  const place = i => `<button class="row" data-go="${esc(i.path)}"><span></span><span class="path" data-tip="${esc(i.path)}">${esc(i.path)}</span><span class="num right">${size(i.size)}</span>${icon("chev", "muted")}</button>`;
+  const row = i => i.items?.length > 1 ? `<details data-id="goal ${esc(i.title)}"><summary class="row">${line(i, plural(i.items.length, "place"))}</summary>${i.items.map(place).join("")}</details>` : one(i);
   return `<div role="status">${g.items.length ? `<h3>${plural(g.items.length, "item")} can free about ${size(g.total)}</h3>${note ? `<p class="muted" style="margin-top:4px">${note}</p>` : ""}
-      <div class="list">${list.map(i => row(i, goIcon(i.path))).join("")}</div><button class="btn" data-goal>Review</button>` : ""}
-    ${g.short ? `<h3>${g.items.length ? `${size(g.short)} short of your goal` : "Nothing can be cleaned automatically"}</h3><p class="muted" style="margin-top:4px">${g.ideas.length ? "Largest items to decide on yourself:" : "Nothing else is large enough to suggest."}</p>${g.ideas.length ? `<div class="list">${g.ideas.map(i => row(i, goIcon(i.path))).join("")}</div>` : ""}` : ""}</div>`;
+      <div class="list">${list.map(row).join("")}</div><button class="btn" data-goal>Review</button>` : ""}
+    ${g.short ? `<h3>${g.items.length ? `${size(g.short)} short of your goal` : "Nothing can be cleaned automatically"}</h3><p class="muted" style="margin-top:4px">${g.ideas.length ? "Largest items to decide on yourself:" : "Nothing else is large enough to suggest."}</p>${g.ideas.length ? `<div class="list">${g.ideas.map(one).join("")}</div>` : ""}` : ""}</div>`;
 }
 async function findGoal(gb) {
   view.gb = gb; view.goal = await api("goal?bytes=" + Math.round(gb * GB));

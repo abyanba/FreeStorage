@@ -966,6 +966,8 @@ addEventListener("load", async () => { try {
   data.cleaning = { finished: false, results: [], total: 1, current: "x" }; cleaning(); check(dlg.closedBy === "none", "the progress can be closed while cleaning"); data.cleaning = { ...data.cleaning, finished: true }; cleaning(); check(dlg.closedBy === "any", "a click outside doesn't close the result"); dlg.close(); data.cleaning = null;
   picked.clear(); location.hash = "#clean"; await wait(500);
   check(!$("[data-goal-clear]"), "Clear shows without a goal"); await findGoal(1e-6); $("[data-goal]")?.click(); await wait(500); dlg.close();
+  const paths = [...document.querySelectorAll(".goal .list [data-go]")].map(b => b.dataset.go); check(view.goal.items.every(i => paths.includes(i.path)), "a suggested item can't be opened");
+  check([...document.querySelectorAll(".goal .list > *")].every(e => e.matches("button.row, details")), "part of a suggested row can't be clicked");
   $("[data-goal-clear]").click(); check(!view.goal && !$("#gb").value && !$(".goal h3") && !$("[data-goal-clear]") && !picked.size && document.activeElement.id === "gb", "Clear doesn't reset the goal");
   picked.clear(); location.hash = "#projects"; await wait(500);
   {
