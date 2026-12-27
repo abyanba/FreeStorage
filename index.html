@@ -47,7 +47,8 @@ main.wrap { padding-top: 8px; padding-bottom: 72px; }
 
 /* the drive */
 .drive { display: flex; gap: 2px; height: 44px; margin: 24px 0 20px; }
-.drive > * { min-width: 2px; border-radius: 4px; transition: opacity .15s; }
+.drive > * { min-width: 2px; transition: opacity .15s; }
+:is(.drive, .strip) > :first-child { border-radius: 4px 0 0 4px; } :is(.drive, .strip) > :last-child { border-radius: 0 4px 4px 0; } :is(.drive, .strip) > :only-child { border-radius: 4px; }  /* only the ends, so the edge stays straight */
 .drive.dim > :not(.on) { opacity: .28; }
 .free { background: var(--track); display: flex; align-items: center; padding-left: 12px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 14px; margin: 0 -10px; }
@@ -188,7 +189,7 @@ input:disabled { pointer-events: none; }  /* so its tooltip can show */
 .layer > button:hover { color: var(--ink); text-decoration: underline; }
 .layer:last-child > button { color: var(--ink); font-weight: 600; }
 .strip { display: flex; gap: 2px; height: 14px; }
-.strip > * { min-width: 1px; border-radius: 3px; background: var(--track); }
+.strip > * { min-width: 1px; background: var(--track); }
 .layer:last-child .strip { height: 44px; }
 .layer:last-child .strip > button { background: var(--bar); }
 .layer:last-child .strip > button:hover { opacity: .75; }
@@ -355,7 +356,7 @@ async function cleanPage() {
   const s = data.scan;
   if (view.verdict === "hidden" && !s.kept.length) view.verdict = "safe";
   app.innerHTML = `${errorLine()}<h1>Clean up</h1>${changed()}
-    <section class="goal" aria-label="Free-space goal"><form><label for="gb">Free up</label><input id="gb" type="number" min="1" max="${Math.floor(s.capacity / GB)}" step="1" required inputmode="numeric" value="${esc(view.gb ?? "")}" placeholder="20"><span>GB</span><button class="btn">Suggest</button></form>${goalResult()}</section>
+    <section class="goal" aria-label="Free-space goal"><form><label for="gb">Free up</label><input id="gb" type="number" min="1" max="${Math.floor(s.capacity / GB)}" step="1" required inputmode="numeric" value="${esc(view.gb ?? "")}" placeholder="20"><span>GB</span><button class="btn">Suggest</button>${view.goal ? `<button type="button" class="btn quiet" data-goal-clear>Clear</button>` : ""}</form>${goalResult()}</section>
     <div class="tabs" style="margin-top:32px">${Object.keys(VERDICTS).map(v => `<button data-verdict="${v}" data-tip="${VERDICTS[v][1]}" aria-pressed="${view.verdict === v}">${icon(v, "v-" + v)}${VERDICTS[v][0]}<span class="muted num">${v === "safe" ? size(s.safe) : groups(v).length}</span></button>`).join("")}${s.kept.length ? `<button data-verdict="hidden" aria-pressed="${view.verdict === "hidden"}">${icon("hide", "muted")}Never suggest<span class="muted num">${s.kept.length}</span></button>` : ""}</div>
     ${view.verdict === "hidden" ? keptList(s.kept) : `${tools()}<div class="panel">${groups(view.verdict).some(g => g.items.some(a => a.can)) ? `<div class="all"><label><input type="checkbox" data-all><span>Select all</span></label></div>` : ""}${groups(view.verdict).map(advice).join("") || `<p class="row muted">Nothing here right now.</p>`}</div>`}`;
 }
@@ -763,6 +764,7 @@ document.addEventListener("click", async e => {
   else if (d.href) location.hash = d.href;
   else if ("expand" in d) { const list = rowsThatOpen(), open = !list.every(d => d.open); list.forEach(d => d.open = open); }
   else if ("clear" in d) { picked.clear(); sync(); }
+  else if ("goalClear" in d) { view.goal.items.forEach(i => picked.delete(i.path)); view.goal = view.gb = null; render(true); $("#gb").focus(); }
   else if ("goal" in d) { picked.clear(); for (const i of view.goal.items) picked.set(i.path, i.size); sync(); review().catch(e => toast(e.message)); }
   else if (d.more) { dlg.close(); location.hash = "#clean"; findGoal(+d.more).then(() => scrollTo(0, 0)).catch(e => toast(e.message)); }
   else if ("review" in d) startReview();

@@ -964,6 +964,9 @@ addEventListener("load", async () => { try {
   toast("over the window"); check($("#toast").matches(":popover-open"), "a message hides behind an open window"); dlg.close();
   await review(); check(dlg.closedBy === "any", "a click outside doesn't close the review"); dlg.close();
   data.cleaning = { finished: false, results: [], total: 1, current: "x" }; cleaning(); check(dlg.closedBy === "none", "the progress can be closed while cleaning"); data.cleaning = { ...data.cleaning, finished: true }; cleaning(); check(dlg.closedBy === "any", "a click outside doesn't close the result"); dlg.close(); data.cleaning = null;
+  picked.clear(); location.hash = "#clean"; await wait(500);
+  check(!$("[data-goal-clear]"), "Clear shows without a goal"); await findGoal(1e-6); $("[data-goal]")?.click(); await wait(500); dlg.close();
+  $("[data-goal-clear]").click(); check(!view.goal && !$("#gb").value && !$(".goal h3") && !$("[data-goal-clear]") && !picked.size && document.activeElement.id === "gb", "Clear doesn't reset the goal");
   picked.clear(); location.hash = "#projects"; await wait(500);
   {
     const row = $(".pick details").parentElement, box = s => row.querySelector(s), [left, part, whole] = ["[data-row=parts]", ".parts [data-pick]", "[data-row=whole]"], bar = () => $("#bar span")?.textContent.split(",")[0];
