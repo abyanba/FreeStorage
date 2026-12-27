@@ -29,9 +29,9 @@ FreeStorage shows what fills your Windows drive, explains what matters and what 
 3. Choose **Scan this laptop**. If Windows asks to allow WizTree, choose Yes, because it needs permission to read the whole drive.
 4. Wait one to two minutes. The scan only reads; it changes nothing. The menu appears when it is done.
 
-The menu is on the left. In a narrow window it shows icons only.
+The sidebar has every page, with the scan button, Shortcuts and Settings at the bottom. In a narrow window it shows icons only.
 
-Scans are saved, so next time the app opens with your last results. The button at the top right shows when the last scan was; click it to scan again. To quit, close the window. If a scan or clean-up is running, it finishes in the background first.
+Scans are saved, so next time the app opens with your last results. The button at the bottom left shows when the last scan was; click it to scan again. To quit, close the window. If a scan or clean-up is running, it finishes in the background first.
 
 The window uses Microsoft Edge. Without Edge, FreeStorage opens in your browser and shows a small message; choose OK there to quit.
 
@@ -141,7 +141,7 @@ Items you moved to the Recycle Bin also show where they are now:
 
 ### Settings
 
-Open it with the sliders button at the top right. Changes are saved right away, and **Reset to defaults** undoes them all.
+Open it at the bottom of the sidebar. Changes are saved right away, and **Reset to defaults** undoes them all.
 
 **When you clean** decides what happens to each kind of item. **Everything** sets all five at once.
 
@@ -184,7 +184,7 @@ The Recycle Bin itself can only be emptied. The review and the [protections](#ho
 | Enter | Review what you selected |
 | Backspace | Go up one folder in Explore |
 | 1 to 9 | Switch page |
-| ? | Show the shortcuts. The keyboard button beside Settings does the same. |
+| ? | Show the shortcuts. **Shortcuts** in the sidebar does the same. |
 
 On Projects, Select all, Ctrl + A and shift-clicking project rows select only rebuildable parts, never whole projects.
 

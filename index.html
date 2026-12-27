@@ -29,20 +29,21 @@ h2 { font-size: 24px; }
 .muted { color: var(--muted); }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.shell { display: grid; grid-template-columns: 212px minmax(0, 1fr); }
+.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); }
 aside { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 0 12px; border-right: 1px solid var(--line); }
 .brand { font: 600 19px/64px var(--head); padding-left: 12px; }
 nav { display: grid; gap: 2px; overflow-y: auto; padding: 3px; margin: 0 -3px; }
-nav a { display: flex; align-items: center; gap: 12px; color: var(--muted); text-decoration: none; padding: 8px 12px; border-radius: 6px; white-space: nowrap; }
-nav a:hover { color: var(--ink); background: var(--hover); }
-nav a[aria-current] { color: var(--ink); background: var(--track); }
+.foot { display: grid; gap: 2px; margin-top: auto; padding: 12px 0; }
+#rescan { padding: 8px 12px; gap: 12px; margin-bottom: 6px; white-space: nowrap; }
+.to { display: flex; align-items: center; gap: 12px; color: var(--muted); text-decoration: none; padding: 8px 12px; border-radius: 6px; white-space: nowrap; }
+.to:hover { color: var(--ink); background: var(--hover); }
+.to[aria-current] { color: var(--ink); background: var(--track); }
 .page { container-type: inline-size; min-width: 0; }  /* lists adapt to the room beside the sidebar */
-header { display: flex; align-items: center; justify-content: flex-end; gap: 6px; height: 64px; }
 .btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 6px; background: var(--ink); color: var(--plane); font-weight: 600; }
 .btn:hover { opacity: .88; }
 .btn.quiet { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); font-weight: 400; }
 .btn.quiet:hover { background: var(--hover); opacity: 1; }
-main.wrap { padding-top: 8px; padding-bottom: 72px; }
+main.wrap { padding-top: 36px; padding-bottom: 72px; }
 .error { display: flex; gap: 10px; color: var(--bad); padding: 12px 0; overflow-wrap: anywhere; }
 
 /* the drive */
@@ -215,8 +216,7 @@ input:disabled { pointer-events: none; }  /* so its tooltip can show */
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--plane); padding: 6px 10px; border-radius: 6px; font-size: 13px; max-width: 320px; overflow-wrap: anywhere; }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--plane); padding: 10px 16px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .sweep i { animation: none; width: 100%; opacity: .5; } }
-#rescan { white-space: nowrap; }
-@media (max-width: 1000px) { .shell { grid-template-columns: 61px minmax(0, 1fr); } aside { padding: 12px 8px; } .brand, nav span { display: none; } nav a { padding: 12px; } }  /* icons only */
+@media (max-width: 1000px) { .shell { grid-template-columns: 61px minmax(0, 1fr); } aside { padding: 12px 8px; } .brand, aside span { display: none; } .to, #rescan { padding: 12px; } .foot { padding-bottom: 0; } }  /* icons only */
 @container (max-width: 860px) {
   .legend { grid-template-columns: repeat(2, 1fr); }
   .goal .row { gap: 10px; }
@@ -261,9 +261,9 @@ input:disabled { pointer-events: none; }  /* so its tooltip can show */
   <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.500v5.500M12 16.500v.01"/></symbol>
 </svg>
 <div class="shell">
-<aside><span class="brand">FreeStorage</span><nav aria-label="Pages"></nav></aside>
+<aside><span class="brand">FreeStorage</span><nav aria-label="Pages"></nav>
+  <div class="foot"><button id="rescan" class="btn quiet" data-tip="Scan again"><svg class="i"><use href="#refresh"/></svg><span id="when"></span></button><button id="keys" class="to" data-keys aria-label="Shortcuts" data-tip="Shortcuts"><svg class="i"><use href="#keyboard"/></svg><span>Shortcuts</span></button><a id="gear" class="to" href="#settings" aria-label="Settings" data-tip="Settings"><svg class="i"><use href="#sliders"/></svg><span>Settings</span></a></div></aside>
 <div class="page">
-  <header class="wrap"><button id="rescan" class="btn quiet" data-tip="Scan again" aria-describedby="again"><svg class="i"><use href="#refresh"/></svg><span id="when"></span></button><span id="again" hidden>Scan again</span><button id="keys" class="ib" data-keys aria-label="Shortcuts" data-tip="Shortcuts"><svg class="i"><use href="#keyboard"/></svg></button><a id="gear" class="ib" href="#settings" aria-label="Settings" data-tip="Settings"><svg class="i"><use href="#sliders"/></svg></a></header>
   <main class="wrap" id="app" tabindex="-1" style="outline:0"></main>
 </div>
 </div>
@@ -316,7 +316,7 @@ const now = async waiting => { const mine = turn; try { return await waiting; } 
 
 /* ---------- pages ---------- */
 const MENU = { overview: ["pie", "Overview"], grew: ["trend", "What grew"], clean: ["trash", "Clean up"], projects: ["code", "Projects"], apps: ["grid", "Apps"], duplicates: ["copies", "Duplicates"], explore: ["folder", "Explore"], history: ["clock", "History"] };
-$("nav").innerHTML = Object.entries(MENU).map(([page, [pic, name]]) => `<a href="#${page}" aria-label="${name}" data-tip="${name}">${icon(pic)}<span>${name}</span></a>`).join("");
+$("nav").innerHTML = Object.entries(MENU).map(([page, [pic, name]]) => `<a class="to" href="#${page}" aria-label="${name}" data-tip="${name}">${icon(pic)}<span>${name}</span></a>`).join("");
 function comparing() {
   app.innerHTML = `<div class="scan"><h1>Comparing your files</h1><div class="done" style="margin:28px 0 8px"><i id="read" style="width:0"></i></div><p class="muted num" id="secs" role="status"></p>
     <button class="btn quiet" data-stop>Stop</button></div>`;
@@ -713,7 +713,7 @@ function cleaning() {
 }
 
 /* ---------- wiring ---------- */
-const stamp = () => { if (data?.scan) $("#when").textContent = `Scanned ${ago(data.scan.scanned).replace(/ (minute|hour)s? ago/, (_, u) => u === "hour" ? " h ago" : " min ago")}`; };
+const stamp = () => { if (data?.scan) $("#rescan").ariaLabel = `${$("#when").textContent = `Scanned ${ago(data.scan.scanned).replace(/ (minute|hour)s? ago/, (_, u) => u === "hour" ? " h ago" : " min ago")}`}. Scan again`; };
 setInterval(stamp, 60000);
 async function render(keepScroll) {
   turn++;
@@ -788,7 +788,7 @@ document.addEventListener("click", async e => {
 const tip = e => {
   const cut = e.target.closest?.(".name, .path"), short = cut && cut.scrollWidth > cut.clientWidth && !cut.dataset.tip;  // shortened text shows itself in full
   const el = short ? cut : e.target.closest?.("[data-tip]"), t = $("#tip");
-  t.textContent = short ? el.textContent : el?.matches("nav a") && el.innerText.trim() ? "" : el?.dataset.tip || "";  // the menu only needs one when it shows icons alone
+  t.textContent = short ? el.textContent : el?.matches(".to") && el.innerText.trim() ? "" : el?.id === "rescan" && !el.innerText.trim() ? el.ariaLabel : el?.dataset.tip || "";  // the sidebar says it all, unless it shows icons alone
   float(t, !!t.textContent);
   if (!t.textContent) return;
   const r = el.getBoundingClientRect(), x = e.clientX ?? r.left + r.width / 2, y = e.type === "focusin" ? r.bottom : e.clientY + 14;

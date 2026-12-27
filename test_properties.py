@@ -1019,7 +1019,8 @@ function look(where) {
   const root = dlg.open ? dlg : document.body, seen = e => e.checkVisibility({ visibilityProperty: true }) && !e.closest("#bar, #toast, #tip") && (dlg.open || !e.closest("dialog")), say = t => wrong.push(`${innerWidth} wide, ${where}: ${t}`);
   if (document.documentElement.scrollWidth > innerWidth) say("the page scrolls sideways");
   if (dlg.open && dlg.scrollWidth > dlg.clientWidth) say("the dialog is too narrow for its text");
-  const menu = $("nav"); if (menu.scrollWidth > menu.clientWidth || innerHeight > 500 && menu.scrollHeight > menu.clientHeight) say("the menu doesn't fit");
+  const menu = $("nav"); if (menu.scrollWidth > menu.clientWidth || innerHeight > 520 && menu.scrollHeight > menu.clientHeight) say("the menu doesn't fit");
+  if (!$("#rescan").hidden && $("#when").offsetWidth && rect($("#when")).right > rect($("#rescan")).right - 8) say("the scan button is too narrow");
   const parts = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const add = (e, q) => { let l = q.left, t = q.top, r = q.right, b = q.bottom; for (let p = e; p !== document.documentElement; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") { const c = rect(p); l = Math.max(l, c.left); t = Math.max(t, c.top); r = Math.min(r, c.right); b = Math.min(b, c.bottom); } if (r - l > 1 && b - t > 1) parts.push([e, l, t, r, b]); };  // only what can be seen
   while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement; if (!n.data.trim() || !seen(e) || e.closest("svg, script, style, option")) continue; const g = document.createRange(); g.selectNodeContents(n); for (const q of g.getClientRects()) add(e, q); }
