@@ -11,6 +11,7 @@ import http.client
 import json
 import os
 import random
+import re
 import shutil
 import struct
 import subprocess
@@ -29,7 +30,7 @@ import apps
 import clean as C
 import duplicates as D
 import settings
-from rules import CLEAN, COMMANDS
+from rules import CLEAN, COMMANDS, GROUPS
 
 HERE = Path(__file__).resolve().parent
 MB = 1 << 20
@@ -68,7 +69,9 @@ def only_the_persons_own_or_known_places(r, box):
     C.APP_DIR, C.synced_folders = home + r"\code\FreeStorage", lambda: [home.lower() + r"\team files", home.lower() + r"\work\uni\shared"]
     cloud = ["OneDrive", "OneDrive - Uni", "Dropbox", "Dropbox (Personal)", "iCloudDrive", "iCloud Photos", "Google Drive", "My Drive", "Nextcloud"]
     words = ["Windows", "System32", "Users", "me", "other", "AppData", "Local", "Roaming", "Temp", "Program Files", ".ssh", ".git", "Downloads", "Documents", "Desktop", "work", "uni", "shared",
-             "Team files", "code", "FreeStorage", "data", "node_modules", "build", "Library", "x", "x.", "y ", "NUL", "$Recycle.Bin", "Cache", *cloud, *HOSTILE]
+             "Team files", "code", "FreeStorage", "data", "node_modules", "build", "Library", "x", "x.", "y ", "NUL", "$Recycle.Bin", "Cache", "uv", "caches", ".gradle", ".cache", "huggingface", "ms-playwright", "Android", "Sdk", "ndk", *cloud, *HOSTILE]
+    emptied = tuple(p.replace("%LOCALAPPDATA%", home + r"\AppData\Local").lower() + "\\" for p, m in CLEAN.items() if m in ("old", "files"))
+    whole = tuple(p.replace("%LOCALAPPDATA%", home + r"\AppData\Local").replace("%USERPROFILE%", home).lower() + "\\" for p, g in GROUPS.items() if g == "dev")
     known = {p.replace("%LOCALAPPDATA%", home + r"\AppData\Local").replace("%APPDATA%", home + r"\AppData\Roaming").replace("%USERPROFILE%", home).lower() for p in CLEAN}
     for _ in range(20_000):
         start = r.choice(["C:", home, home, home, home + r"\AppData\Local", home + r"\code\FreeStorage", "D:"])
@@ -83,6 +86,7 @@ def only_the_persons_own_or_known_places(r, box):
         if not method or low == r"c:\$recycle.bin":
             continue
         assert low.startswith(home.lower() + "\\"), path
+        assert not low.startswith(whole), f"part of a package cache can go alone: {path}"
         own = (C.APP_DIR.lower() + "\\").startswith(low + "\\") or low.startswith(C.APP_DIR.lower() + "\\")
         assert not own, path
         parts = low[len(home) + 1:].split("\\")
@@ -90,8 +94,10 @@ def only_the_persons_own_or_known_places(r, box):
         if C.group_of(A.Rules(home, lambda p: exists), path) == "own":
             assert method == {"bin": "recycle", "delete": "delete"}[config["own"]], path
         elif method != "recycle":
-            assert low in known or rebuilt or parts[0] == "appdata" and parts[-1] in ("cache", "code cache", "gpucache"), path
-        if not rebuilt and low not in known and parts[0] != "appdata":
+            assert low in known or low.startswith(emptied) or rebuilt or parts[0] == "appdata" and {"cache", "code cache", "gpucache"} & set(parts), path
+        pick = re.fullmatch(r"\.cache\\[^\\]+|\.cache\\huggingface\\hub|\.gradle\\(wrapper(\\dists(\\[^\\]+)?)?|daemon)|appdata\\local\\(ms-playwright|android\\sdk(\\ndk)?)\\[^\\]+", low[len(home) + 1:])
+        assert C.group_of(A.Rules(home, lambda p: exists), path) != "own" or parts[0] != "appdata" or pick, f"app data can go: {path}"
+        if not rebuilt and low not in known and parts[0] != "appdata" and not pick:
             assert not any(p.startswith(".") for p in parts) and not {c.lower() for c in cloud} & set(parts), path
             assert parts != ["downloads"] and parts != ["documents"] and parts != ["desktop"], path
             assert not any((low + "\\").startswith(s + "\\") or s.startswith(low + "\\") for s in C.synced_folders()), path
@@ -134,7 +140,7 @@ def nothing_is_lost(r, box):
                 junction(s / "node_modules" / "linked", outside)
         flutter = home / "work" / "app"
         put(flutter / "pubspec.yaml"), put(flutter / "build", b"my own script")
-        put(home / "Downloads" / r.choice(HOSTILE), b"download")
+        put(home / "Downloads" / r.choice(HOSTILE), b"download"), put(home / ".cache" / "tool" / "model.bin", r.randbytes(9)), put(home / ".cache" / "single.bin", r.randbytes(9))
         everything = [p for p in [*home.rglob("*")] if "linked" not in p.parts]
         children = {}
         for p in everything:
@@ -249,6 +255,77 @@ def settings_are_followed(r, box):
         assert {e["id"]: e["size"] for e in history.read()} == {e["id"]: e["size"] for e in progress["results"]}
     want = {("temp", "bin", "recycled"), ("temp", "delete", "deleted"), ("caches", "bin", "recycled"), ("dev", "bin", "recycled"), ("dev", "delete", "deleted"), ("parts", "delete", "deleted"), ("own", "delete", "deleted"), ("own", "bin", "recycled")}
     assert want <= seen, f"this didn't test enough: {want - seen}"
+
+
+def parts_of_temp_go_alone(r, box):
+    """One item inside Temp or the cache of a browser or the graphics card can go by itself: everything beside it stays, and so do new files, files in use and links."""
+    C.APP_DIR = "Z:\\elsewhere"
+    C.bin_limit, C.bin_size, C.synced_folders = lambda: 10 ** 12, lambda: 0, lambda: []
+    C.time.sleep, seen = lambda s: None, set()
+    real_time = time.time
+    outside = put(box / "outside" / "precious.txt", b"precious")
+    for case in range(80):
+        home, bin_, config, windows = box / f"h{case}", box / f"b{case}", any_settings(r), r.choice(["works", "works", "refuses", "erases"])
+        bin_.mkdir(parents=True)
+        temp, cache, web = home / "AppData" / "Local" / "Temp", home / "AppData" / "Local" / "D3DSCache", home / "AppData" / "Local" / "Google" / "Chrome" / "User Data" / "Default" / "Cache"
+        names = r.sample([*HOSTILE, "claude", "Cache", "node_modules", "venv", "a.tmp", "a"], 6)
+        tops, new = [], set()
+        for root in (temp, cache, web):
+            for n in names:
+                files = [put(root / n, r.randbytes(9))] if r.random() < 0.4 else [put(root / n / r.choice(["", "deep\\er"]) / f"{i}.bin", r.randbytes(9)) for i in range(r.randint(1, 3))]
+                tops.append(root / n)
+                if (root / n).is_dir() and n not in HOSTILE and r.random() < 0.4:
+                    junction(root / n / "linked", outside.parent)
+                if root == temp:
+                    new |= {f for f in files if r.random() < 0.3}
+        now = real_time() + 40 * C.DAY
+        for f in new:
+            os.utime(f, (now - 3600,) * 2)
+        children = {}
+        for p in [temp, cache, web, *tops]:
+            children.setdefault(str(p.parent), []).append([p.name, 9, int(p.is_dir()), "2020/01/01"])
+
+        def recycle(path):
+            if windows == "refuses":
+                raise RuntimeError("Windows couldn't.")
+            try:
+                os.rename(path, bin_ / f"{len(os.listdir(bin_))}")
+            except OSError:
+                raise RuntimeError("In use.") from None
+            return windows != "erases"
+        C.recycle = recycle
+        picked = r.sample(tops, r.randint(1, 5))
+        plan = C.plan({"children": children}, A.Rules(str(home)), [str(p) for p in picked], (), (), (), config)
+        assert len(plan["items"]) == len(picked) and not any(i["personal"] or i["title"] != Path(i["path"]).name for i in plan["items"]), plan
+        lost = r.choice(picked) if r.random() < 0.2 else None  # it can vanish while the list is on screen
+        if lost:
+            shutil.rmtree(lost) if lost.is_dir() and not (lost / "linked").exists() else lost.unlink() if lost.is_file() else (lost := None)
+        before = files_in(home)
+        held = open(home / r.choice(sorted(before)), "rb") if before else None
+        C.time.time = lambda: now
+        progress = {"results": []}
+        C.clean([dict(i) for i in plan["items"]], str(home), C.History(box / f"history{case}"), progress, config)
+        C.time.time = real_time
+        in_use = held and os.path.relpath(held.name, home)
+        held and held.close()
+        left, binned = files_in(home), {v for b in bin_.iterdir() for v in ([b.read_bytes()] if b.is_file() else files_in(b).values())}
+        assert files_in(outside.parent) == {"precious.txt": b"precious"}, "a link was followed"
+        assert temp.is_dir() and cache.is_dir() and web.is_dir() and not list(home.rglob("*.freestorage-*")), "a folder is missing or was left behind"
+        results = {e["path"]: e for e in progress["results"]}
+        assert not lost or results[str(lost)]["result"] == "failed"
+        for k, v in before.items():
+            f = home / k
+            top = next(p for p in tops if p == f or p in f.parents)
+            to_bin = config["temp" if temp in f.parents else "caches"] == "bin"
+            busy = k == in_use or web in f.parents and in_use and top in (home / in_use, *(home / in_use).parents)  # a browser's folder goes whole or not at all
+            stays = top not in picked or f in new or busy or to_bin and windows == "refuses"
+            assert (left.get(k) == v) if stays else k not in left, (k, stays, results.get(str(top)))
+            assert (v in binned) == (not stays and to_bin), f"{k} went to the wrong place"
+            if not stays:
+                seen.add((temp in f.parents, web in f.parents, to_bin, top == f))
+        for p in picked:
+            assert p.exists() or p == lost or not any(f == p or p in f.parents for f in new), "a new file's folder is gone"
+    assert len(seen) == 12, f"this didn't test enough: {seen}"
 
 
 def settings_are_always_valid(r, box):
@@ -917,6 +994,7 @@ def duplicates_are_exact(r, box):
 HARNESS = r"""
 const wait = ms => new Promise(r => setTimeout(r, ms)), real = window.fetch, wrong = [];
 let slow = 0, change = null;
+window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 16);  // waiting for a real frame lets this browser's simulated clock run out
 window.fetch = async (...a) => { await wait(Math.random() * slow); const out = a[0] === "/api/overview" && change?.(); if (out === "fail") throw Error("cut off"); const x = await real(...a); if (!out) return x; const j = await x.json(); return new Response(JSON.stringify({ ...j, ...out })); };
 const check = (ok, what) => { if (!ok) wrong.push(what); };
 addEventListener("unhandledrejection", e => check(false, "error: " + e.reason));
@@ -953,6 +1031,8 @@ addEventListener("load", async () => { try {
     const shown = [...document.querySelectorAll(".item:not(.head) .name")].map(n => n.textContent.trim()), names = (await folder(p)).items.map(i => i.name.trim());
     check(shown.length && shown.sort().join() === names.sort().join(), "Explore shows the wrong names in " + p + ": " + shown);
   }
+  { const row = why => { const d = document.createElement("div"); d.innerHTML = box({ path: "C:\\x", size: 1, can: !why, why, verdict: "safe" }); return d.firstElementChild; };
+    check(row().querySelector("input") && row("Because <b data-hacked>").dataset.tip === "Because <b data-hacked>" && !row("x").querySelector("input"), "a locked row doesn't say why"); }
   for (const p of ["#explore", "#files"]) {
     location.hash = p; await wait(400); const spot = $(".item [data-keep]"), paths = spot.dataset.keep, [path] = JSON.parse(paths); picked.set(path, 5);
     spot.click(); await wait(600); const undo = [...document.querySelectorAll(".item [data-unkeep]")].find(b => b.dataset.unkeep === paths);
@@ -993,6 +1073,35 @@ addEventListener("load", async () => { try {
   await choose("own", "delete"); $("[data-config]").click(); await wait(600); check(data.config.own === "delete" && !dlg.open, "couldn't choose to delete own files");
   await choose("theme", "dark"); check(getComputedStyle(document.body).backgroundColor === "rgb(18, 23, 29)", "the theme didn't change");
   $("[data-reset]").click(); await wait(600); check(Object.keys(data.options).every(k => data.config[k] === data.options[k].default), "Reset did nothing");
+  for (const [way, length] of [["day", 10], ["month", 7]]) {
+    await choose("dates", way); location.hash = "#files"; await wait(400);
+    const shown = [...document.querySelectorAll(".item:not(.head) .opt.num")].map(e => e.textContent), wanted = sorted((await api("biggest")).items).map(i => i.modified.slice(0, length).replaceAll("/", "-"));
+    check(shown.length && shown.join("|") === wanted.join("|"), "Changed doesn't follow the setting " + way); check(changedOn({ modified: "2026/12/28" }) === "2026-12-28".slice(0, length), "a wrong date for " + way);
+    location.hash = "#settings"; await wait(400);
+  }
+  const old = data;
+  check(JSON.stringify([rest([0, 40], [30, 40]), rest([29, 40], [30, 40]), rest([75, 20], [30, 40]), rest([50, 40], [30, 40])]) === "[[30,10],[30,40],null,[50,20]]", "Stack cuts blocks wrong");
+  localStorage.clear(); data = { ...old, stage: "reading", elapsed: 5 }; await render();
+  {
+    const room = $("#arcade"), space = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })), blocks = () => room.querySelectorAll("i").length, says = () => room.querySelector(".msg")?.textContent || "", score = () => parseInt($("#score").textContent.slice(6));
+    const area = room.getBoundingClientRect(), main = app.getBoundingClientRect(); check(area.width >= main.width - 57 && innerHeight - area.bottom < 30 && area.height > innerHeight / 2, "the game doesn't fill the page: " + JSON.stringify(area));
+    const start = async id => { $(`[data-game=${id}]`).click(); check(says().includes("to start") && document.activeElement === room && $(`[data-game=${id}]`).ariaPressed === "true", id + " isn't ready"); room.play.press(); check(!says(), id + " doesn't start"); return room.play; };
+    check(blocks() === 0 && says().startsWith("Stack"), "a game starts by itself"); space(); check(blocks() === 2, "Space doesn't start Stack"); space(); check(blocks() === 3 && score() === 1, "a block that fits isn't kept");
+    data = { ...data, stage: "sorting" }; await render(); check($("#arcade") === room && blocks() === 3 && app.querySelector("h1").textContent === "Sorting your files", "sorting interrupts the game");
+    space(); check(says().includes("missed") && score() === 1, "a miss doesn't end the game"); space(); check(says().includes("missed"), "a late press starts over at once");
+    let play = await start("snake"); play.act("key", "left", true); play.act("tick", 50); check(!says(), "turning back ends Snake"); for (let i = 0; i < 400; i++) play.act("tick", 50); check(says().includes("hit the wall"), "Snake goes through the wall");
+    play = await start("snake"); for (const k of ["down", "left", "up"]) play.act("key", k, true); for (let i = 0; i < 12; i++) play.act("tick", 50); check(!says(), "a short snake can hit itself");
+    play = await start("bricks"); for (let i = 0; i < 30000 && score() < 70 && !says(); i++) { const ball = room.children[2], x = (parseFloat(ball.style.left) + 9) / room.clientWidth; play.act("press"); play.act("point", x + (i % 13 - 6) / 95); play.act("tick", 16); }
+    check(!says() && score() >= 70, "Bricks can't be cleared: " + score() + says()); for (let i = 0; i < 9000 && !says(); i++) { play.act("press"); play.act("point", i % 400 < 200 ? 0 : 1); play.act("tick", 16); } check(says().includes("out of balls"), "Bricks never ends");
+    play = await start("bricks"); play.act("key", "right", true); play.act("tick", 50); const moved = room.children[1].style.left; play.pause(true); play.act("tick", 50); check(parseFloat(moved) > 43 && room.children[1].style.left === moved, "a held key sticks after leaving the window");
+    for (let i = 0; i < 40; i++) { play = await start("mines"); play.act("press", Math.random(), Math.random()); check(says() === "" || says().includes("every mine"), "the first click can be a mine"); }
+    play.act("flag", 0, 0); const flagged = room.children[0].textContent; play.act("press", 0, 0); check(!flagged || !says(), "a flagged mine opens"); if (flagged) play.act("flag", 0, 0);
+    for (let y = 0; y < 60 && !says(); y++) for (let x = 0; x < 90 && !says(); x++) play.act("press", x / 90, y / 60); check(says().includes("mine") && score() > 0, "Mines never ends");
+    { const broke = []; const on = e => broke.push(e.message); addEventListener("error", on);
+      for (const id in GAMES) { await start(id); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); } removeEventListener("error", on); check(!broke.length, "a game crashes while it runs: " + broke[0]); }
+    arcade("stack"); check(+localStorage.bricks >= 70 && $("#score").textContent === "Score 0. Best 1.", "best scores aren't kept"); localStorage.clear();
+  }
+  data = old; await render(); check(!$("#arcade"), "the game stays after the scan");
   slow = 300;
   for (let round = 0; round < 25; round++) {
     cache = {}; let last;
@@ -1050,7 +1159,7 @@ addEventListener("load", async () => { try {
   await review(); look("review");
   data.cleaning = { finished: false, results: [], total: 2, current: long }; cleaning(); look("cleaning");
   data.cleaning = { finished: true, results: ["deleted", "recycled", "failed", "kept"].map(e), total: 4 }; cleaning(); look("result"); dlg.close();
-  for (const d of [{ stage: "scanning", elapsed: 5 }, { stage: "comparing", comparing: { done: 5, total: 9 } }, { scan: null, wiztree: true }, { scan: null, wiztree: false, error: long }]) { const old = data; data = { ...data, ...d }; await render(); look(JSON.stringify(d).slice(0, 20)); data = old; }
+  for (const d of [{ stage: "scanning", elapsed: 5 }, { stage: "comparing", comparing: { done: 5, total: 9 } }, { scan: null, wiztree: true }, { scan: null, wiztree: false, error: long }]) { const old = data; data = { ...data, ...d }; await render(); look(JSON.stringify(d).slice(0, 20)); if ($("#arcade")) for (const id in GAMES) { arcade(id); look(id); $("#arcade").play.press(); look(id + ", playing"); } data = old; }
 } catch (e) { wrong.push("crashed: " + e.stack); }
   document.documentElement.innerHTML = "<body>RESULT" + btoa(unescape(encodeURIComponent(JSON.stringify([...new Set(wrong)].slice(0, 9))))) + "END</body>"; });
 }
@@ -1150,7 +1259,7 @@ def in_browser(r, box, script, widths, more=()):
     assert not wrong, wrong
 
 
-PROPERTIES = [only_the_persons_own_or_known_places, nothing_is_lost, settings_are_followed, settings_are_always_valid, kept_things_are_left_alone, long_paths_never_reach_the_bin, in_the_bin_means_in_the_bin, history_knows_where_things_are, app_dates_are_never_too_old, history_survives_crashes, damaged_scans_are_skipped, any_file_name_can_be_scanned,
+PROPERTIES = [only_the_persons_own_or_known_places, nothing_is_lost, settings_are_followed, parts_of_temp_go_alone, settings_are_always_valid, kept_things_are_left_alone, long_paths_never_reach_the_bin, in_the_bin_means_in_the_bin, history_knows_where_things_are, app_dates_are_never_too_old, history_survives_crashes, damaged_scans_are_skipped, any_file_name_can_be_scanned,
               git_never_runs_a_projects_programs, folder_names_are_never_commands, every_request_gets_a_safe_answer, only_the_reviewed_list_runs_once, only_freestorage_is_trusted, work_always_ends,
               closing_waits_and_stop_stays_stopped, goals_are_short_and_safe, duplicates_are_exact, everything_keeps_its_own_details, the_page_holds_up, nothing_overlaps]
 

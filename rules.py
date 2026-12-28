@@ -155,6 +155,25 @@ COMMANDS = {
     "go": (["go", "clean", "-cache"], {"GOCACHE": "{path}"}),
     "dart": (["dart", "pub", "cache", "clean", "--force"], {"PUB_CACHE": "{path}"}),
 }
+# Items inside "review" folders that stand on their own, so the person can choose them one by one, like their own files.
+# Only what an app downloads again or can do without. Never sign-ins, messages, databases or half of a tool.
+PICKS = (
+    r"%USERPROFILE%\.android\avd\*",
+    r"%LOCALAPPDATA%\Android\Sdk\*",
+    *(rf"%LOCALAPPDATA%\Android\Sdk\{n}\*" for n in ("ndk", "platforms", "build-tools", "sources", "cmake", "system-images")),
+    r"%USERPROFILE%\.gradle\wrapper",
+    r"%USERPROFILE%\.gradle\wrapper\dists",
+    r"%USERPROFILE%\.gradle\wrapper\dists\*",
+    r"%USERPROFILE%\.gradle\daemon",
+    r"%USERPROFILE%\.cache\*",
+    r"%USERPROFILE%\.cache\huggingface\hub",
+    r"%USERPROFILE%\.nuget\packages\*",
+    r"%USERPROFILE%\.nuget\packages\*\*",
+    r"%LOCALAPPDATA%\ms-playwright\*",
+    r"%APPDATA%\Subtitle Edit\SpeechToText\*",
+    r"%APPDATA%\Subtitle Edit\SpeechToText\*\_models\*",
+    r"%APPDATA%\Subtitle Edit\SpeechToText\*\models\*",
+)
 # Which setting decides how each of them is removed (settings.py). Everything else that can be cleaned is the person's own.
 GROUPS = {p: "parts" if p.startswith("**") else "temp" if p.endswith(("\\Temp", "\\CrashDumps")) else "dev" if m in COMMANDS or ".gradle" in p or ".cargo" in p else "caches"
           for p, m in CLEAN.items() if m != "bin"}

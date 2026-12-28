@@ -1,5 +1,6 @@
 """Turn a WizTree CSV export into the summary the UI shows. Read-only."""
 import csv
+import functools
 import heapq
 import os
 import re
@@ -7,7 +8,7 @@ import sys
 import time
 from collections import defaultdict
 
-from rules import CATEGORY_NAMES, CLEAN, EXTENSIONS, GENERATED, GENERATED_ENDINGS, PROJECT_FILES, RULES, TOOL_FOLDERS
+from rules import CATEGORY_NAMES, CLEAN, EXTENSIONS, GENERATED, GENERATED_ENDINGS, PICKS, PROJECT_FILES, RULES, TOOL_FOLDERS
 
 sys.setrecursionlimit(40_000)  # a Windows path can be 32,767 characters, so folders can be nested very deep
 
@@ -44,6 +45,13 @@ class Rules:
                 self.globs.append((re.compile(re.escape(pattern).replace(r"\*", r"[^\\]*")), rule))
             else:
                 self.exact[pattern] = rule
+
+        self.picks = re.compile("|".join(re.escape(functools.reduce(lambda p, kv: p.replace(*kv), env.items(), p).lower()).replace(r"\*", r"[^\\]+") for p in PICKS))
+
+    def pick(self, path):
+        """The item in PICKS that this path is or lies in, if any."""
+        low = path.lower()
+        return next((path[:n] for n in [*(i for i, c in enumerate(low) if c == "\\"), len(low)][::-1] if self.picks.fullmatch(low[:n])), None)
 
     def own(self, path):
         """The rule written for exactly this path, if any."""

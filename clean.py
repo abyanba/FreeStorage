@@ -55,10 +55,19 @@ def synced_folders():
 OUTSIDE = "Outside your user folder. Use File Explorer or uninstall the app."
 
 
+def is_part(rules, path):
+    """Whether this lies in a folder where any part can go alone, by the same rules: temporary files and the caches of browsers, apps and graphics.
+
+    Not in a package cache or a project's packages. Those break when some of it is missing, and uv's manual says so.
+    """
+    rule, owner = rules.nearest(path)
+    return bool(rule) and owner != path and GROUPS.get(rule["pattern"]) in ("temp", "caches")
+
+
 def group_of(rules, path):
     """The setting that decides how this path is removed."""
     rule, owner = rules.nearest(path)
-    return GROUPS.get(rule["pattern"]) if rule and owner == path else "own"
+    return GROUPS.get(rule["pattern"]) if rule and rules.pick(path) != path and (owner == path or is_part(rules, path)) else "own"
 
 
 def method_for(rules, path, config=DEFAULTS):
@@ -68,7 +77,10 @@ def method_for(rules, path, config=DEFAULTS):
     if low == app or low.startswith(app + "\\") or app.startswith(low + "\\"):
         return None, "FreeStorage is stored here."
     rule, owner = rules.nearest(path)
-    if rule and owner == path:
+    pick = rules.pick(path)
+    if pick == path:
+        rule = None  # stands on its own, so it goes like the person's own files
+    if rule and (owner == path or is_part(rules, path)):
         method, group = CLEAN.get(rule["pattern"]), GROUPS.get(rule["pattern"])
         choice = config[group] if group else None
         if choice == "bin":
@@ -85,8 +97,11 @@ def method_for(rules, path, config=DEFAULTS):
         if method:
             return method, None
         return None, "Choose items inside this folder instead." if rule["pattern"] in PERSONAL else rule["how"]
+    if rule and pick and rule["pattern"] not in GROUPS:
+        return None, f"Part of {analyze.split(pick)[1]}. Choose that whole folder instead."
     if rule and rule["pattern"] not in PERSONAL:
-        return None, f"Part of {rule['title']}. " + ("Clean the whole folder on the Clean up page." if rule["pattern"] in CLEAN else rule["how"])
+        whole = "Removing only some of it could break it. " if rule["pattern"] in GROUPS else ""
+        return None, f"Part of {rule['title']}. {whole}" + ("Clean the whole folder on the Clean up page." if rule["pattern"] in CLEAN else rule["how"])
     # What is left is the person's own files. Those go to the Recycle Bin, unless the person chose otherwise.
     if not low.startswith(home + "\\"):
         return None, OUTSIDE
@@ -95,7 +110,7 @@ def method_for(rules, path, config=DEFAULTS):
         return None, "It is synced, so it would also be deleted from the cloud and your other devices. Use the sync app to free up space instead."
     if any(s.startswith(low + "\\") for s in synced_folders()):
         return None, "A synced folder is inside, and it would also be deleted from the cloud. Choose items inside this folder instead."
-    if parts[0] == "appdata" or any(p.startswith(".") for p in parts):
+    if pick != path and (parts[0] == "appdata" or any(p.startswith(".") for p in parts)):
         return None, "Holds app settings. Uninstall the app or clean up inside it."
     if len(parts) == 1 and parts[0] in SHELL_FOLDERS:
         return None, "Choose items inside this folder instead."
@@ -175,7 +190,7 @@ def plan(scan, rules, paths, gone, sets=(), kept=(), config=DEFAULTS):
             method, reason = None, "It is no longer there."
         elif method and os.path.realpath(path).lower() != path.lower():
             method, reason = None, "It is a link to somewhere else."
-        elif method not in (None, "recycle", "delete") and not os.path.isdir(path):
+        elif method not in (None, "recycle", "delete") and not os.path.isdir(path) and not is_part(rules, path):
             method, reason = None, "It is a file with the name of a folder that can be rebuilt. Use File Explorer."
         elif to_bin(method) and entry[1] > limit:
             method, reason = None, f"Larger than your Recycle Bin allows ({limit >> 30} GB), so it couldn't be restored. " + instead(path)
@@ -183,11 +198,16 @@ def plan(scan, rules, paths, gone, sets=(), kept=(), config=DEFAULTS):
             skipped.append({"path": path, "title": name, "reason": reason})
             continue
         rule, owner = rules.nearest(path)
-        own = rule if rule and owner == path else None
-        items.append({"path": path, "title": own["title"] if own else name, "size": useful.get(path, entry[1]), "method": method,
+        part = is_part(rules, path)
+        pick = rules.pick(path) == path
+        own = rule if rule and not pick and (owner == path or part) else None
+        effect = rule["effect"] if own or pick else None
+        if part and method.endswith("old"):
+            effect += f" Files from the last {'day' if config['temp_days'] == 1 else f'{config['temp_days']} days'} and files in use stay."
+        items.append({"path": path, "title": own["title"] if own and not part else name, "size": useful.get(path, entry[1]), "method": method,
                       "personal": not own,
                       "kind": "command" if method in COMMANDS else "recycle" if to_bin(method) else method,
-                      "effect": own["effect"] if own else None})
+                      "effect": effect})
     with ThreadPoolExecutor(8) as pool:
         moving = [i for i in items if i["method"] == "recycle"]
         for i, bad in zip(moving, pool.map(lambda i: safe_check(i["path"]), moving)):
@@ -378,14 +398,14 @@ def long(path):
     return "\\\\?\\" + path
 
 
-def delete_files(root, keep_newer_than=0, into=None):
-    """Delete the contents of root, or move them to the folder `into`, leaving links, new files and files in use. Returns (freed, kept)."""
+def delete_files(root, keep_newer_than=0, into=None, only=None):
+    """Delete the contents of root, or just the one named `only`, or move them to the folder `into`. Leaves links, new files and files in use. Returns (freed, kept)."""
     cutoff, freed, kept = time.time() - keep_newer_than, 0, 0
 
-    def walk(folder):
+    def walk(folder, only=None):
         nonlocal freed, kept
         with os.scandir(folder) as it:
-            entries = list(it)
+            entries = [e for e in it if only in (None, e.name)]
         for e in entries:
             try:
                 st = e.stat(follow_symlinks=False)
@@ -414,7 +434,7 @@ def delete_files(root, keep_newer_than=0, into=None):
             except OSError:
                 kept += 1
 
-    walk(long(root))
+    walk(long(root), only)
     return freed, kept
 
 
@@ -453,17 +473,17 @@ def delete_own(path):
         raise RuntimeError("An app is using it. Close the app and try again.") from None
 
 
-def recycle_files(item, keep_newer_than):
+def recycle_files(item, keep_newer_than, root, only):
     """Move what isn't in use to the bin as one folder, because the folder itself has to stay. Returns (result, freed, note)."""
-    path, into = item["path"], item["bin"]
-    moved, kept = delete_files(path, keep_newer_than, into)
+    into = item["bin"]
+    moved, kept = delete_files(root, keep_newer_than, into, only)
     note = f"Kept {kept:,} new or in-use item{'s' if kept != 1 else ''}. " if kept else ""
     if not os.path.isdir(into):
         return "kept", 0, note or None
     try:
         restorable = recycle(into)
     except RuntimeError as e:
-        delete_files(into, into=path)
+        delete_files(into, into=root)
         try:
             os.rmdir(into)
         except OSError:
@@ -581,24 +601,27 @@ def clean_one(item, home, config=DEFAULTS):
     if not path.lower().startswith(home.lower() + "\\") or os.path.realpath(path).lower() != path.lower():
         raise RuntimeError("Skipped, because it isn't a normal folder in your user folder.")
     # The list may have been reviewed a while ago, so decide again with fresh eyes. A lock file may be gone, for example.
-    if method_for(analyze.Rules(home), path, config)[0] != method or method not in ("recycle", "delete") and not os.path.isdir(path):
+    rules = analyze.Rules(home)
+    part = is_part(rules, path)
+    if method_for(rules, path, config)[0] != method or not (os.path.lexists(path) if part or method in ("recycle", "delete") else os.path.isdir(path)):
         raise RuntimeError("It changed after you reviewed it, so it was left alone. Review it again.")
     if method == "recycle":
         if not recycle(path):
             return "deleted", item["size"], "Windows deleted this for good instead of moving it to the Recycle Bin."
         return "recycled", 0, None
     newest = DAY * config["temp_days"] if method.endswith("old") else 0
+    root, only = os.path.split(path) if part else (path, None)
     if to_bin(method):
-        return recycle_files(item, newest)
+        return recycle_files(item, newest, root, only)
     if method in ("old", "files"):
-        freed, kept = delete_files(path, newest)
+        freed, kept = delete_files(root, newest, only=only)
         if kept:
             note = f"Kept {kept:,} new or in-use item{'s' if kept != 1 else ''}."
         return ("deleted" if freed or not kept else "kept"), freed, note
     before = shutil.disk_usage(path[:3]).free
-    if method == "folder":
+    if method == "folder" and not part:
         delete_folder(path)
-    elif method == "delete":
+    elif method in ("folder", "delete"):
         delete_own(path)
     else:
         run_command(method, path)

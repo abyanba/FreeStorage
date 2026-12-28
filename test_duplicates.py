@@ -38,6 +38,7 @@ try:
         children.setdefault(str(f.parent), []).append([f.name, MB, 0 if f.is_file() else 1, ""])
     scan, rules = {"children": children, "projects": [{"path": str(home / "site")}]}, A.Rules(str(home))
     paths = D.candidates(scan, rules, lambda p: C.method_for(rules, p)[0] == "recycle")
+    assert not [p for p in D.candidates(scan, rules, lambda p: True) if "\\appdata\\" in p.lower()], "app data is left out, even what can be cleaned"
     assert not [p for p in paths if p[len(str(home)) + 1:].replace("\\", "/") in skip], "programs, projects, games, tools, app data and OneDrive are left out"
 
     progress = {"done": 0, "total": 0, "stop": False}

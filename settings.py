@@ -15,6 +15,7 @@ OPTIONS = {  # name: (default, what it may be)
     "copies_min": (1, (1, 10, 50, 100)),
     "grew_min": (50, (10, 50, 100, 500)),
     "look_min": (1024, (500, 1024, 5120)),
+    "dates": ("day", ("day", "month")),  # how exact the dates under Changed are
     # Scans
     "auto_scan": (0, (0, 1, 7, 30)),  # scan at the start if the last one is this many days old. 0: never
     "scans": (12, (5, 12, 30, 60)),

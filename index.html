@@ -198,7 +198,7 @@ input:disabled { pointer-events: none; }  /* so its tooltip can show */
 .strip > .hole { background: var(--track); }
 .about { display: flex; gap: 12px; margin-top: 18px; max-width: 80ch; }
 .item > .two { display: flex; justify-content: flex-end; }
-.item { display: grid; grid-template-columns: 18px 18px minmax(0, 1fr) 130px 140px 78px 84px 68px; gap: 14px; align-items: center; padding: 7px 12px 7px 18px; }
+.item { display: grid; grid-template-columns: 18px 18px minmax(0, 1fr) 130px 140px 78px 92px 68px; gap: 14px; align-items: center; padding: 7px 12px 7px 18px; }
 .item > button.name:hover { text-decoration: underline; }
 .head { font-size: 13px; color: var(--muted); }
 .head:hover { background: none; }
@@ -211,6 +211,14 @@ input:disabled { pointer-events: none; }  /* so its tooltip can show */
 .scan .btn { margin-top: 24px; }
 .sweep { height: 44px; border-radius: 4px; background: var(--track); margin: 28px 0 8px; overflow: hidden; }
 .sweep i { display: block; width: 22%; height: 100%; background: var(--bar); border-radius: 4px; animation: sweep 2.2s ease-in-out infinite alternate; }
+main.wrap:has(.play) { max-width: none; padding-bottom: 28px; }
+.play { display: flex; flex-direction: column; height: calc(100vh - 64px); min-height: 480px; }  /* the game gets all the room that is left */
+.play .sweep { flex: none; height: 12px; margin: 16px 0 10px; }
+.play > .top:not(:first-child) { margin: 16px 0 12px; }
+.game { position: relative; flex: 1; min-height: 0; border-radius: 6px; background: var(--track); overflow: hidden; touch-action: none; user-select: none; }
+.game span { position: absolute; inset: 0; transition: transform .15s; }
+.game i { position: absolute; display: grid; place-items: center; border-radius: 3px; font: 600 16px/1 var(--head); }
+.game .msg { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: min(90%, 46ch); padding: 16px 22px; border-radius: 8px; background: var(--ink); color: var(--plane); text-align: center; pointer-events: none; }
 @keyframes sweep { to { transform: translateX(355%); } }
 #tip, #toast { inset: auto; margin: 0; border: 0; }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--plane); padding: 6px 10px; border-radius: 6px; font-size: 13px; max-width: 320px; overflow-wrap: anywhere; }
@@ -324,15 +332,216 @@ function comparing() {
 }
 function scanning() {
   if (data.stage === "comparing") return comparing();
-  const sorting = data.stage === "sorting";
-  app.innerHTML = `<div class="scan"><h1>${sorting ? "Sorting your files" : "Reading your drive"}</h1><div class="sweep"><i></i></div>
-    <p class="muted num" id="secs"></p>${sorting ? "" : `<p>If Windows asks to allow WizTree, choose Yes.</p>`}</div>`;
+  const sorting = data.stage === "sorting", title = sorting ? "Sorting your files" : "Reading your drive", note = sorting ? "WizTree is done." : "If Windows asks to allow WizTree, choose Yes.";
+  if ($("#arcade")) { $(".play h1").textContent = title; $("#note").textContent = note; return secs(); }  // don't interrupt a game
+  app.innerHTML = `<div class="play"><div class="top"><h1>${title}</h1><p class="muted num" id="secs"></p></div><div class="sweep"><i></i></div><p id="note">${note}</p>
+    <div class="top"><div class="tabs">${Object.entries(GAMES).map(([id, [name]]) => `<button data-game="${id}">${name}</button>`).join("")}</div><p class="muted" id="score" role="status"></p></div>
+    <div class="game" id="arcade" tabindex="0" role="group"></div></div>`;
+  arcade(GAMES[localStorage.game] ? localStorage.game : "stack");
   secs();
 }
+
+/* ---------- games for the wait ---------- */
+// Each game draws in the box it gets, and calls end(why) when it is over. It returns score() and what it reacts to: tick(ms), press(x, y), flag(x, y), point(x) and
+// key(name, down). Positions are parts of the box, from 0 to 1. A press with the keyboard has none.
+const HUES = Object.keys(CATS), between = (n, low, high) => Math.min(Math.max(n, low), high);
+const tile = (x, y, w, h, color, text = "", more = "") => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;background:${color && `var(--${color})`};${more}">${text}</i>`;
+
+// The part of a block that rests on the one below, as [left, width] in percent, or null if it misses. A nearly perfect drop loses nothing.
+function rest([x, w], [below, wide]) {
+  if (Math.abs(x - below) < 1.5) return [below, w];
+  const left = Math.max(x, below), right = Math.min(x + w, below + wide);
+  return right > left ? [left, right - left] : null;
+}
+function stack(box, end) {
+  box.innerHTML = "<span></span>";
+  const pile = box.firstElementChild, high = 32;
+  let tower = [[30, 40]], x = 0, way = 1;
+  const draw = () => {
+    pile.innerHTML = [...tower, [x, tower.at(-1)[1]]].map(([left, width], n) => `<i style="left:${left}%;width:${width}%;bottom:${n * high}px;height:${high}px;background:var(--${HUES[n % HUES.length]})"></i>`).join("");
+    pile.style.transform = `translateY(${Math.max(0, tower.length - Math.floor(box.clientHeight / high / 2)) * high}px)`;
+  };
+  draw();
+  return {
+    score: () => tower.length - 1,
+    tick(ms) {
+      const room = 100 - tower.at(-1)[1];
+      x += way * ms / 1000 * Math.min(45 + 2.5 * tower.length, 120);
+      if (x <= 0 || x >= room) { way = x <= 0 ? 1 : -1; x = between(x, 0, room); }
+      pile.lastElementChild.style.left = x + "%";
+    },
+    press() {
+      const fits = rest([x, tower.at(-1)[1]], tower.at(-1));
+      if (!fits) return end("You missed the tower.");
+      tower.push(fits); way = tower.length % 2 ? 1 : -1; x = way > 0 ? 0 : 100 - fits[1];
+      draw();
+    },
+  };
+}
+
+function snake(box, end) {
+  const cols = Math.max(8, Math.floor(box.clientWidth / 32)), rows = Math.max(8, Math.floor(box.clientHeight / 32)), mid = Math.floor(rows / 2);
+  const WAYS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+  let body = [[4, mid], [3, mid], [2, mid]], way = WAYS.right, next = [], food, wait = 0;
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  const feed = () => { const free = []; for (let x = 0; x < cols; x++) for (let y = 0; y < rows; y++) if (!body.some(b => same(b, [x, y]))) free.push([x, y]); food = free[Math.floor(Math.random() * free.length)]; };
+  const cell = ([x, y], color, more) => tile(100 * x / cols, 100 * y / rows, 100 / cols, 100 / rows, color, "", more);
+  const draw = () => { box.innerHTML = (food ? cell(food, "apps", "border-radius:50%") : "") + body.map((b, n) => cell(b, n ? "games" : "ink")).join(""); };
+  const turn = to => { const from = next.at(-1) || way; if (next.length < 3 && to[0] * from[0] + to[1] * from[1] === 0) next.push(to); };  // only sideways: straight on changes nothing, and back would hit itself
+  function step() {  // false once it is over
+    way = next.shift() || way;
+    const head = [body[0][0] + way[0], body[0][1] + way[1]], eats = food && same(head, food);
+    if (head[0] < 0 || head[1] < 0 || head[0] >= cols || head[1] >= rows) return end("You hit the wall.");
+    if (body.slice(0, eats ? undefined : -1).some(b => same(b, head))) return end("You ran into yourself.");
+    body.unshift(head);
+    if (eats) feed(); else body.pop();
+    draw();
+    return food ? true : end("You filled the whole screen!");
+  }
+  feed(); draw();
+  return {
+    score: () => body.length - 3,
+    tick(ms) { wait += ms; for (let pace = Math.max(60, 140 - 2 * body.length); wait >= pace; wait -= pace) if (!step()) return; },
+    press(x, y) { if (x !== undefined) { const to = next.at(-1) || way; turn(to[0] ? y * rows > body[0][1] + .5 ? WAYS.down : WAYS.up : x * cols > body[0][0] + .5 ? WAYS.right : WAYS.left); } },
+    key(name, down) { if (down) turn(WAYS[name]); },
+  };
+}
+
+function bricks(box, end) {
+  const cols = 12, rows = 5, high = 32, top = 40, r = 9, half = .07, floor = 34;  // half: of the bat's width. floor: how far it is above the bottom
+  box.innerHTML = `<span></span><i style="width:${200 * half}%;height:12px;bottom:${floor - 12}px;background:var(--ink)"></i><i style="width:${2 * r}px;height:${2 * r}px;border-radius:50%;background:var(--bar)"></i>`;
+  const [wallBox, bat, ball] = box.children, wall = new Set();
+  let W, H, at = .5, held = 0, x = 0, y = 0, v = [0, 0], still = true, balls = 3, level = 0, broken = 0;
+  const paint = () => { wallBox.innerHTML = [...wall].map(n => `<i style="left:${100 * (n % cols) / cols}%;width:${100 / cols}%;top:${top + high * Math.floor(n / cols)}px;height:${high}px;background:var(--${HUES[Math.floor(n / cols)]})"></i>`).join(""); };
+  const build = () => { for (let n = 0; n < cols * rows; n++) wall.add(n); still = true; paint(); };
+  const hit = () => { const col = Math.floor(x / (W / cols)), row = Math.floor((y - top) / high); if (row < 0 || row >= rows || !wall.delete(row * cols + col)) return false; broken++; paint(); return true; };
+  const aim = angle => { const speed = H + 60 * level; v = [Math.sin(angle) * speed, -Math.cos(angle) * speed]; };
+  function fly(s) {  // false once the ball is out of play
+    x += v[0] * s;
+    if (x < r || x > W - r) { v[0] = Math.abs(v[0]) * (x < r ? 1 : -1); x = between(x, r, W - r); } else if (hit()) v[0] *= -1;
+    y += v[1] * s;
+    if (y < r) { v[1] = Math.abs(v[1]); y = r; } else if (hit()) v[1] *= -1;
+    const line = H - floor - r, off = x - at * W;
+    if (v[1] > 0 && y >= line && y < line + 16 && Math.abs(off) <= half * W + r) { y = line; aim(between(off / (half * W), -1, 1)); }
+    if (!wall.size) { level++; build(); return false; }
+    if (y <= H + r) return true;
+    still = true;
+    if (!--balls) end("You are out of balls.");
+    return false;
+  }
+  const tick = ms => {
+    W = box.clientWidth; H = box.clientHeight;
+    at = between(at + held * ms * .0009, half, 1 - half);
+    if (!still) for (let steps = Math.ceil(Math.hypot(...v) * ms / 6000), n = 0; n < steps && fly(ms / 1000 / steps); n++);  // small steps, so it can't jump over a brick
+    if (still) { x = at * W; y = H - floor - r; }
+    bat.style.left = 100 * (at - half) + "%"; ball.style.left = x - r + "px"; ball.style.top = y - r + "px";
+  };
+  build(); tick(0);
+  return {
+    tick,
+    score: () => broken,
+    note: () => `${plural(balls, "ball")} left.`,
+    press() { if (still) { still = false; aim(Math.random() - .5); } },
+    point(to) { at = between(to, half, 1 - half); },
+    key(name, down) { const to = { left: -1, right: 1 }[name]; if (to && (down || held === to)) held = down ? to : 0; },
+  };
+}
+
+function mines(box, end) {
+  const cols = Math.max(8, Math.floor(box.clientWidth / 40)), rows = Math.max(8, Math.floor(box.clientHeight / 40)), all = cols * rows, count = Math.round(all * .15), safe = all - count;
+  const open = new Set(), flags = new Set(), INK = ["", "unknown", "safe", "bad", "docs", "apps", "games", "ink", "muted"];
+  let bombs, at = null, lost = false;
+  const near = n => { const out = []; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) { const c = n % cols + x, w = Math.floor(n / cols) + y; if ((x || y) && c >= 0 && c < cols && w >= 0 && w < rows) out.push(w * cols + c); } return out; };
+  const danger = n => near(n).filter(m => bombs.has(m)).length;
+  function lay(first) {  // after the first click, so that one is never a mine
+    const free = [], around = new Set([first, ...near(first)]);
+    for (let n = 0; n < all; n++) if (!around.has(n)) free.push(n);
+    bombs = new Set();
+    while (bombs.size < count) bombs.add(free[Math.floor(Math.random() * free.length)]);
+  }
+  const draw = () => {
+    let out = "";
+    for (let n = 0; n < all; n++) {
+      const shown = open.has(n), bomb = lost && bombs.has(n), near = shown && danger(n);
+      out += tile(100 * (n % cols) / cols, 100 * Math.floor(n / cols) / rows, 100 / cols, 100 / rows, shown ? "" : bomb ? "bad" : "surface", bomb ? "\u25cf" : shown ? near || "" : flags.has(n) ? "\u2691" : "",
+        `border:1px solid var(--track);color:var(--${bomb ? "on-bad" : shown ? INK[near] || "ink" : "bad"});${n === at ? "outline:2px solid var(--bar);outline-offset:-3px" : ""}`);
+    }
+    box.innerHTML = out;
+  };
+  const spot = (x, y) => x === undefined ? at ??= Math.floor(rows / 2) * cols + Math.floor(cols / 2) : (at = null, between(Math.floor(y * rows), 0, rows - 1) * cols + between(Math.floor(x * cols), 0, cols - 1));
+  draw();
+  return {
+    score: () => Math.floor(100 * open.size / safe),
+    note: () => `${plural(count - flags.size, "mine")} to flag.`,
+    press(x, y) {
+      const n = spot(x, y);
+      if (flags.has(n) || open.has(n)) return draw();
+      if (!bombs) lay(n);
+      lost = bombs.has(n);
+      for (const todo = lost ? [] : [n]; todo.length;) { const m = todo.pop(); if (open.has(m)) continue; open.add(m); flags.delete(m); if (!danger(m)) todo.push(...near(m)); }
+      draw();
+      if (lost) end("That was a mine."); else if (open.size === safe) end("You found every mine!");
+    },
+    flag(x, y) { const n = spot(x, y); if (!open.has(n)) flags.delete(n) || flags.add(n); draw(); },
+    key(name, down) { if (down) { const n = spot(), x = n % cols, y = Math.floor(n / cols); at = between(y + (name === "down") - (name === "up"), 0, rows - 1) * cols + between(x + (name === "right") - (name === "left"), 0, cols - 1); draw(); } },
+  };
+}
+
+const GAMES = {  // name, how to play, the game, unit of its score
+  stack: ["Stack", "Drop each block on the tower with a click or Space.", stack, ""],
+  snake: ["Snake", "Steer with the arrow keys, or click where to turn.", snake, ""],
+  bricks: ["Bricks", "Move with the mouse or the arrow keys. A click or Space launches the ball.", bricks, ""],
+  mines: ["Mines", "Click to open, right-click to flag. Or use the arrow keys, Space and F.", mines, "%"],
+};
+function arcade(id) {
+  const box = $("#arcade"), [name, how, make, unit] = GAMES[id], me = {};
+  let live = false, paused = false, last = 0, ended = -Infinity;
+  localStorage.game = id;
+  document.querySelectorAll("[data-game]").forEach(b => b.setAttribute("aria-pressed", b.dataset.game === id));
+  box.setAttribute("aria-label", name);
+  const say = text => box.insertAdjacentHTML("beforeend", `<p class="msg">${text}</p>`);
+  const count = () => {
+    const score = me.game?.score() || 0, best = Math.max(score, +localStorage[id] || 0), text = `Score ${score}${unit}. Best ${best}${unit}.${live && me.game.note ? " " + me.game.note() : ""}`;
+    if (score) localStorage[id] = best;
+    if ($("#score").textContent !== text) $("#score").textContent = text;
+  };
+  const end = why => { live = false; ended = performance.now(); say(`<strong>${why}</strong> Click or press Space to play again.`); };
+  const frame = t => {
+    if (!live || !box.isConnected || box.play !== me) return;
+    const ms = between(t - last, 0, 50); last = t;
+    if (!paused) { me.game.tick?.(ms); count(); }
+    requestAnimationFrame(frame);
+  };
+  const act = (what, ...args) => { if (live && me.game[what]) { me.game[what](...args); count(); } };
+  me.act = act;
+  me.pause = on => { paused = on; if (on) for (const k of ["left", "right"]) act("key", k, false); };
+  me.press = (x, y) => {
+    paused = false;
+    if (live) return act("press", x, y);
+    if (performance.now() - ended < 500) return;  // a late press shouldn't start over before the score was seen
+    live = true; me.game = make(box, end); last = performance.now(); count(); requestAnimationFrame(frame);
+  };
+  const where = e => { const b = box.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
+  box.onpointerdown = e => { if (!e.button) me.press(...where(e)); else if (e.button === 2) act("flag", ...where(e)); };
+  box.onpointermove = e => act("point", ...where(e));
+  box.oncontextmenu = e => e.preventDefault();
+  box.play = me; box.innerHTML = ""; count();
+  say(`<strong>${name}</strong> ${how} <strong>Click or press Space to start.</strong>`);
+}
+const ARROWS = { arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down", a: "left", d: "right", w: "up", s: "down" };
+for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
+  const play = $("#arcade")?.play, key = e.key.toLowerCase(), down = type === "keydown";
+  if (!play || dlg.open || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("button")) return;
+  if (ARROWS[key]) { play.act("key", ARROWS[key], down); e.preventDefault(); }
+  else if (key === " " || key === "enter") { e.preventDefault(); if (down && !e.repeat) play.press(); }
+  else if (key === "f" && down && !e.repeat) play.act("flag");
+});
+addEventListener("blur", () => $("#arcade")?.play.pause(true));  // such as when Windows asks to allow WizTree
+addEventListener("focus", () => $("#arcade")?.play.pause(false));
 const secs = () => {
   const c = data.comparing;
   if ($("#read")) { $("#read").style.width = `${c.total ? Math.min(100, 100 * c.done / c.total) : 0}%`; $("#secs").textContent = c.total ? `${size(Math.min(c.done, c.total))} of ${size(c.total)} read` : "Looking for files that could match"; }
-  else if ($("#secs")) $("#secs").textContent = `${plural(Math.round(data.elapsed), "second")} . Usually one to two minutes.`;
+  else if ($("#secs")) $("#secs").textContent = `${plural(Math.round(data.elapsed), "second")}. Usually one to two minutes.`;
 };
 function empty() {
   app.innerHTML = `<div class="scan"><h1>See what fills your drive</h1><p>Scanning changes nothing.</p>
@@ -425,7 +634,8 @@ const SETTINGS = {  // heading: [key, label, explanation, how a value reads]
     ["apps_min", "Smallest app to list", "", mb],
     ["copies_min", "Smallest file to compare", "Applies when you compare again", mb],
     ["grew_min", "Smallest change to show", "", mb],
-    ["look_min", "Smallest folder for Worth a look", "Applies from your next scan", mb]],
+    ["look_min", "Smallest folder for Worth a look", "Applies from your next scan", mb],
+    ["dates", "Dates under Changed", "", { day: "Full date", month: "Month only" }]],
   "Scans": [
     ["auto_scan", "Scan when FreeStorage opens", "Windows asks for permission each time", n => n ? `If the last scan is over ${days(n)} old` : "Never"],
     ["scans", "Scans to keep", "About 2 MB each", n => String(n)]],
@@ -490,11 +700,11 @@ function advice(g) {
   const can = g.items.filter(a => a.can);
   const id = g.verdict === "unknown" ? g.path : g.title;
   return `<div class="pick">${can.length ? `<label><input type="checkbox" data-row="group" data-pick="${esc(JSON.stringify(can.map(a => [a.path, a.size])))}" aria-label="Select ${esc(names(g.items))}, ${size(g.size)}"></label>` : `<span></span>`}<details data-id="${esc(id)}"><summary>${icon(g.verdict, "v-" + g.verdict)}<span><span class="name" style="display:block">${esc(names(g.items))}</span><span class="path" style="display:block">${esc(called(g.title, g.path) + (many ? plural(g.items.length, "place") : g.path))}</span></span><span class="num">${can.length || g.verdict === "keep" ? "" : `<span class="tag" style="margin-right:14px">${g.why?.startsWith("Choose items") ? "Pick items inside" : "Do it yourself"}</span>`}${size(g.size)}</span>${icon("chev", "chev")}</summary>
-    <div class="body"><dl><dt>What it is</dt><dd>${esc(g.what)}</dd><dt>If you remove it</dt><dd>${esc(g.effect)}</dd>${can.length ? "" : `<dt>How to clean</dt><dd>${esc(g.how)}</dd>`}${g.kept ? `<dt>Kept for now</dt><dd>${size(g.kept)} of new files</dd>` : ""}${many ? "" : `<dt>Last changed</dt><dd>${esc(g.modified.replaceAll("/", "-"))}</dd>`}</dl>
+    <div class="body"><dl><dt>What it is</dt><dd>${esc(g.what)}</dd><dt>If you remove it</dt><dd>${esc(g.effect)}</dd>${can.length ? "" : `<dt>How to clean</dt><dd>${esc(g.how)}</dd>`}${g.kept ? `<dt>Kept for now</dt><dd>${size(g.kept)} of new files</dd>` : ""}${many ? "" : `<dt>Last changed</dt><dd>${changedOn(g)}</dd>`}</dl>
     ${many ? `<div class="sub places">${g.items.map(a => `<div class="row">${box(a)}<span class="path" data-tip="${esc(a.path)}">${esc(a.path)}</span><span class="num right">${size(a.size)}</span>${goIcon(a.path)}${openIcon(a.path)}${hideIcon(a.path)}</div>`).join("")}</div><div class="acts">${keepBtn(g.items.map(a => a.path), "Never suggest any of these")}</div>`
       : `<div class="acts"><button class="btn quiet" data-go="${esc(g.path)}">${icon("folder")}Explore</button><button class="btn quiet" data-open="${esc(g.path)}">${icon("open")}Show in File Explorer</button>${keepBtn([g.path])}</div>`}</div></details></div>`;
 }
-const box = i => i.can && !i.gone ? `<span class="box"><input type="checkbox" data-row="item" data-pick="${esc(JSON.stringify([[i.path, i.size]]))}" aria-label="Select ${esc(base(i.path))}, ${size(i.size)}"></span>` : `<span></span>`;
+const box = i => i.can && !i.gone ? `<span class="box"><input type="checkbox" data-row="item" data-pick="${esc(JSON.stringify([[i.path, i.size]]))}" aria-label="Select ${esc(base(i.path))}, ${size(i.size)}"></span>` : !i.gone && !i.hidden && i.why && ["safe", "review"].includes(i.verdict) ? `<span class="muted" role="img" aria-label="${esc(i.why)}" data-tip="${esc(i.why)}" style="display:grid">${icon("keep")}</span>` : `<span></span>`;  // looks removable, so say why it has no box
 const openIcon = p => `<button class="ib" data-open="${esc(p)}" aria-label="Show ${esc(base(p))} in File Explorer" data-tip="Show in File Explorer">${icon("open")}</button>`;
 const hideIcon = p => `<button class="ib" data-keep="${esc(JSON.stringify([p]))}" aria-label="Never suggest ${esc(base(p))}" data-tip="Never suggest this">${icon("hide")}</button>`;
 const showIcon = p => `<button class="ib" data-unkeep="${esc(JSON.stringify([p]))}" aria-label="Suggest ${esc(base(p))} again" data-tip="Suggest again">${icon("review")}</button>`;
@@ -507,6 +717,7 @@ function rowName(i, showPath) {
   const note = i.rest ? "Smaller changes inside it. " : i.cleaned ? "You cleaned this. " : i.new ? "New. " : "";
   return `${esc(i.name)}${showPath ? `<span class="path" style="display:block" data-tip="${esc(i.path + (i.own && i.what ? ". " + i.what : ""))}">${note}${esc((i.own ? called(i.title, i.path) : "") + parentOf(i.path) + "\\")}</span>` : ""}`;
 }
+const changedOn = i => esc(i.modified.slice(0, data.config.dates === "month" ? 7 : 10).replaceAll("/", "-"));
 const sorted = items => [...items].sort((a, b) => (view.up ? 1 : -1) * (view.sort === "size" ? a.size - b.size : view.sort === "name" ? b.name.localeCompare(a.name, undefined, { numeric: true }) : a.modified.localeCompare(b.modified)));
 const tools = () => `<div class="tools"><label class="find">${icon("unknown")}<input id="find" type="search" placeholder="Filter" aria-label="Filter this list" value="${esc(view.find || "")}"></label><span id="found" class="muted" role="status"></span><button class="btn quiet" data-expand hidden></button></div>`;
 const rowsThatOpen = () => [...app.querySelectorAll("details")].filter(d => !d.closest("[hidden], .goal"));
@@ -520,7 +731,7 @@ function table(items, max, showPath, change) {
   return `<div class="panel"><div class="item head">${items.some(i => i.can && !i.gone) ? `<span class="box"><input type="checkbox" data-all aria-label="Select all"></span>` : "<span></span>"}<span></span><span>${by("name", "Name")}</span><span class="opt">Advice</span><span class="opt"></span><span class="right">${change || by("size", "Size")}</span><span class="opt right">${change ? "Now" : by("modified", "Changed")}</span><span></span></div>${items.map(i => `<div class="item ${i.gone ? "gone" : ""}">${box(i)}${icon(i.folder ? "folder" : "file", "muted")}
     ${i.folder && !i.missing ? `<button class="name" data-go="${esc(i.path)}">${rowName(i, showPath)}</button>` : `<span class="name">${rowName(i, showPath)}</span>`}
     <span class="opt chip ${i.gone || i.hidden ? "muted" : i.verdict ? "v-" + i.verdict : "muted"}" data-tip="${esc(i.can || !i.why ? i.title || "" : i.why)}">${i.gone ? icon("trash") + "Cleaned" : i.hidden ? icon("hide") + "Never suggest" : i.verdict ? i.verdict === "mixed" ? icon("unknown") + "Look inside" : icon(i.verdict) + VERDICTS[i.verdict][0] : i.can ? "Your files" : "No advice"}</span>
-    <span class="opt meter ${i.delta < 0 ? "less" : ""}"><i style="width:${100 * Math.abs(change ? i.delta : i.size) / max}%"></i></span><span class="num right">${change ? signed(i.delta) : size(i.size)}</span><span class="opt num right muted">${!change ? esc(i.modified.slice(0, 7).replace("/", "-")) : i.missing ? "Gone" : size(i.size)}</span><span class="two">${i.missing ? "" : keepIcon(i) + openIcon(i.path)}</span></div>`).join("")}</div>`;
+    <span class="opt meter ${i.delta < 0 ? "less" : ""}"><i style="width:${100 * Math.abs(change ? i.delta : i.size) / max}%"></i></span><span class="num right">${change ? signed(i.delta) : size(i.size)}</span><span class="opt num right muted">${!change ? changedOn(i) : i.missing ? "Gone" : size(i.size)}</span><span class="two">${i.missing ? "" : keepIcon(i) + openIcon(i.path)}</span></div>`).join("")}</div>`;
 }
 async function explore(path) {
   const root = data.scan.root;
@@ -766,6 +977,7 @@ document.addEventListener("click", async e => {
   else if (d.go) location.hash = go(d.go);
   else if (d.href) location.hash = d.href;
   else if ("expand" in d) { const list = rowsThatOpen(), open = !list.every(d => d.open); list.forEach(d => d.open = open); }
+  else if (d.game) { arcade(d.game); $("#arcade").focus(); }
   else if ("clear" in d) { picked.clear(); sync(); }
   else if ("goalClear" in d) { view.goal.items.forEach(i => picked.delete(i.path)); view.goal = view.gb = null; render(true); $("#gb").focus(); }
   else if ("goal" in d) { picked.clear(); for (const i of view.goal.items) picked.set(i.path, i.size); sync(); review().catch(e => toast(e.message)); }

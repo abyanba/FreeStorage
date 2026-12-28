@@ -27,7 +27,7 @@ FreeStorage shows what fills your Windows drive, explains what matters and what 
 1. On GitHub, choose **Code**, then **Download ZIP**, and extract it to a folder you will keep. Or clone it with Git.
 2. Double-click `FreeStorage.pyw`. The app opens in its own maximized window, with no terminal.
 3. Choose **Scan this laptop**. If Windows asks to allow WizTree, choose Yes, because it needs permission to read the whole drive.
-4. Wait one to two minutes. The scan only reads; it changes nothing. The menu appears when it is done.
+4. Wait one to two minutes. The scan only reads; it changes nothing. The menu appears when it is done. Until then you can play Stack, Snake, Bricks or Mines. A game pauses when you switch to another window, and closes when the scan is done. Your best scores are kept.
 
 The sidebar has every page, with the scan button, Shortcuts and Settings at the bottom. In a narrow window it shows icons only.
 
@@ -126,6 +126,8 @@ It uses your latest scan, so scan again first if you have added files. Results a
 - **Folders:** open folders one level at a time, largest first. The stacked bars show where you are and how big each level is. Each item shows its advice.
 - **Largest files:** the 200 biggest files on the drive.
 - **Show in File Explorer:** the button at the end of each row.
+- **Tick single items:** your own files, and anything inside temporary files, crash dumps, and browser, app and graphics caches. In some "Review first" folders too: Android emulators and SDK versions, Gradle versions, tool downloads in `.cache` (Hugging Face models only all at once), .NET packages, Playwright browsers and Subtitle Edit models. Those go to the Recycle Bin, like your own files.
+- **A lock instead of a box** means the item can't be cleaned from here. Point at it to see why. Package caches and project parts such as `node_modules` can only be cleaned whole, because removing some of it could break the rest. Chats, sign-ins, Google Drive, Docker and Linux are locked because they can hold data that exists nowhere else. Games are uninstalled from their launcher.
 
 ### History
 
@@ -163,6 +165,7 @@ The Recycle Bin itself can only be emptied. The review and the [protections](#ho
 | Smallest file to compare in Duplicates | 1 MB | 1 to 100 MB |
 | Smallest change to show in What grew | 50 MB | 10 to 500 MB |
 | Smallest folder for Worth a look | 1 GB | 500 MB, 1 GB or 5 GB, from your next scan |
+| Dates under Changed | Full date | Full date or month only |
 | Scan when FreeStorage opens | Never | If the last scan is over 1, 7 or 30 days old |
 | Scans to keep | 12 | 5, 12, 30 or 60 |
 | Colors | Same as Windows | Light or Dark |
@@ -204,13 +207,15 @@ This is what happens unless you change it in [Settings](#settings):
 | Your own files and whole projects | Moved to the Recycle Bin. |
 | Recycle Bin | Emptied for good. |
 
+If you tick single items inside temporary files or a cache, the same rules apply to just those items.
+
 Items in the Recycle Bin still take up space until you empty it.
 
 If you send temporary files, crash dumps or the graphics shader cache to the bin, their folder stays, because apps need it. What was inside goes to the bin as one folder with a name like `Temp.freestorage-1a2b3c`, shown in History. If the bin refuses it, everything is put back.
 
 ## How your files are protected
 
-- **Protected places:** Windows, installed programs, app settings, hidden folders such as `.ssh`, and FreeStorage itself can't be cleaned. The only exceptions are the known caches listed above.
+- **Protected places:** Windows, installed programs, app settings, hidden folders such as `.ssh`, and FreeStorage itself can't be cleaned. The only exceptions are the known caches listed above and the "Review first" items listed under [Explore](#explore).
 - **Synced folders:** your own files in OneDrive, Dropbox, Google Drive, iCloud or Nextcloud can't be removed from the app, because that would delete them from the cloud and your other devices too. Rebuildable project folders there can be cleaned. Dropbox and the others are recognised by their usual folder names.
 - **Recycle Bin limits:** Windows permanently deletes things that are too big for the bin or have very long paths inside. FreeStorage refuses those, and checks that each item really reached the bin.
 - **Apps in use:** a folder is skipped if a file in it is open, so it is never half deleted.
@@ -325,3 +330,5 @@ Add `--recycle` to `test_clean.py` to also send one small file to the real Recyc
 | `recycle` | Moves it to the Recycle Bin |
 
 Only mark a folder `safe` if you have checked that nothing is lost.
+
+**Let people choose single items in a "Review first" folder.** Add the items to `PICKS` in `rules.py`. Only do this for items that work on their own and hold nothing that exists nowhere else.

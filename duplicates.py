@@ -31,7 +31,7 @@ def candidates(scan, rules, allowed, least=0):
         parts = low[len(home) + 1:].split("\\")
         above = {home + "\\" + "\\".join(parts[:n]) for n in range(1, len(parts) + 1)}
         # A stray .dll straight in Downloads doesn't make all of Downloads a program.
-        if parts[0] in TOOL_FOLDERS or not CATEGORY_NAMES["games"].isdisjoint(parts) or above & projects or (above - {home + "\\" + parts[0]}) & programs:
+        if parts[0] == "appdata" or any(p.startswith(".") for p in parts) or parts[0] in TOOL_FOLDERS or not CATEGORY_NAMES["games"].isdisjoint(parts) or above & projects or (above - {home + "\\" + parts[0]}) & programs:
             continue
         found += [folder + "\\" + i[0] for i in items if not i[2] and i[1] >= least and allowed(folder + "\\" + i[0])]
     return found

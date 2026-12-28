@@ -20,16 +20,26 @@ R = A.Rules(H, lambda p: True)
 can = lambda p: C.method_for(R, p)[0]
 for p in ["C:", r"C:\Windows", r"C:\Windows\Temp", r"C:\Windows\System32\a.dll", r"C:\pagefile.sys", r"C:\Program Files\App", r"C:\Users", r"C:\Users\other\x", r"C:\stuff",
           H, H + r"\AppData", H + r"\AppData\Local", H + r"\AppData\Local\Unknown", H + r"\AppData\Local\Programs\App", H + r"\.ssh", H + r"\.ssh\id_rsa", H + r"\.config",
-          H + r"\Downloads", H + r"\Documents", H + r"\Music", H + r"\OneDrive - Uni\a.pdf", H + r"\work\.git", H + r"\.android\avd", H + r"\AppData\Local\Temp\one.tmp",
+          H + r"\Downloads", H + r"\Documents", H + r"\Music", H + r"\OneDrive - Uni\a.pdf", H + r"\work\.git", H + r"\.android\avd", H + r"\AppData\Local\uv\cache\archive-v0", H + r"\.gradle\caches\modules-2", H + r"\work\site\node_modules\react",
           C.APP_DIR, C.APP_DIR + r"\data", str(Path(C.APP_DIR).parent)]:
     assert can(p) is None, p
-assert can(r"C:\$Recycle.Bin") == "bin" and can(H + r"\AppData\Local\Temp") == "old"
+assert can(r"C:\$Recycle.Bin") == "bin" and can(H + r"\AppData\Local\Temp") == can(H + r"\AppData\Local\Temp\one.tmp") == "old"
+assert can(H + r"\AppData\Local\D3DSCache\a\b.idx") == "files", "part of a graphics cache can go alone"
+assert can(H + r"\AppData\Local\Microsoft\Edge\User Data\Default\Cache\Cache_Data\f_01") == can(H + r"\AppData\Roaming\Code\CachedExtensionVSIXs\a") == "folder", "part of a browser or app cache can go alone"
 assert can(H + r"\Downloads\setup.exe") == can(H + r"\Games\Big") == can(H + r"\work\.venv") == "recycle"
 assert can(H + r"\work\site\node_modules") == "recycle", "without a lock file it must stay restorable"
 no_unity = A.Rules(H, lambda p: "ProjectVersion" not in p)
 assert can(H + r"\game\Library") == "folder" and no_unity.own(H + r"\work\library") is None, "only Unity's Library can be rebuilt"
 assert R.own(H + r"\Downloads\sdk\VSCode\resources\app\node_modules") is None, "packages inside an app are not a project"
 assert can(H + r"\AppData\Local\Microsoft\Edge\User Data\Default\Cache") == "folder"
+
+for p in [r".android\avd\Phone.avd", r"AppData\Local\Android\Sdk\ndk", r"AppData\Local\Android\Sdk\ndk\29.0", r".gradle\wrapper\dists\gradle-9", r".cache\huggingface", r".cache\huggingface\hub", r".cache\tool",
+          r".nuget\packages\a\1.0", r"AppData\Local\ms-playwright\chromium-1", r"AppData\Roaming\Subtitle Edit\SpeechToText\Whisper\_models\large"]:
+    assert can(H + "\\" + p) == "recycle" and C.group_of(R, H + "\\" + p) == "own", p
+for p in [r".android\avd", r".android\avd\Phone.avd\sdcard.img", r".android\debug.keystore", r"AppData\Local\Android\Sdk\ndk\29.0\bin", r"AppData\Local\Android\Sdk\emulator\qemu", r".gradle\gradle.properties", r".gradle\caches\modules-2", r".cache",
+          r".cache\tool\part", r".cache\huggingface\hub\blobs", r".rustup\toolchains\stable", r".vscode\extensions\a", r"AppData\Local\Packages\5319275A.WhatsAppDesktop_x\LocalState", r"AppData\Roaming\Telegram Desktop\tdata",
+          r"AppData\Local\Google\DriveFS\1", r"AppData\Local\Docker\wsl", r"AppData\Local\wsl\x", r"AppData\Local\Packages\CanonicalGroupLimited.Ubuntu_x\LocalState"]:
+    assert can(H + "\\" + p) is None and C.method_for(R, H + "\\" + p)[1], p
 
 # --- free-space goal ---
 def item(name, size, verdict="safe", method="folder", modified="2020/01/01", **more):
